@@ -133,7 +133,16 @@ class ContentAggregator:
         # pestering the user from Continue Watching.
         items = [it for it in items
                  if (it.progress_fraction or 0.0) < 0.95]
-        items.sort(key=lambda it: it.progress_seconds or 0, reverse=True)
+        # Sort by last-played timestamp (newest first). Falls back
+        # to in-item progress position so providers without that
+        # field still produce a stable order.
+        items.sort(
+            key=lambda it: (
+                str(it.extras.get("last_played") or ""),
+                it.progress_seconds or 0,
+            ),
+            reverse=True,
+        )
         return items[:limit]
 
     async def list_library(self, profile: Profile, content_type: ContentType,
