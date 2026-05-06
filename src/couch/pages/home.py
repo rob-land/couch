@@ -108,15 +108,40 @@ class HomePage(Adw.NavigationPage):
         self._banner.set_revealed(False)
         toolbar.add_top_bar(self._banner)
 
+        # Stack toggles between the rails (when at least one populates)
+        # and a friendly empty state for fresh setups.
+        self._content_stack = Gtk.Stack()
+        toolbar.set_content(self._content_stack)
+
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        toolbar.set_content(scroller)
+        self._content_stack.add_named(scroller, "rails")
 
         self._rails_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
                                   spacing=8)
         self._rails_box.set_margin_top(16)
         self._rails_box.set_margin_bottom(48)
         scroller.set_child(self._rails_box)
+
+        self._empty = Adw.StatusPage(
+            icon_name="video-display-symbolic",
+            title="Nothing here yet",
+            description=(
+                "Sign in to a source from Settings, or use the banner "
+                "above when one's available."
+            ),
+        )
+        self._empty.set_vexpand(True)
+        empty_btn = Gtk.Button(label="Open Settings")
+        empty_btn.add_css_class("pill")
+        empty_btn.add_css_class("suggested-action")
+        empty_btn.set_halign(Gtk.Align.CENTER)
+        empty_btn.connect("clicked",
+                          lambda *_: self.emit("settings-requested"))
+        self._empty.set_child(empty_btn)
+        self._content_stack.add_named(self._empty, "empty")
+
+        self._content_stack.set_visible_child_name("rails")
 
         self._build_rails()
         self._refresh_banner()
@@ -184,9 +209,20 @@ class HomePage(Adw.NavigationPage):
     def show_toast(self, message: str, *, timeout: int = 4) -> None:
         self._toasts.add_toast(Adw.Toast(title=message, timeout=timeout))
 
+    def _maybe_show_empty(self) -> None:
+        # Rails hide themselves when empty; if every rail is invisible,
+        # the user is staring at a blank page — show an Adw.StatusPage
+        # pointing them at Settings.
+        any_visible = any(r.get_visible() for r in self._rails)
+        self._content_stack.set_visible_child_name(
+            "rails" if any_visible else "empty",
+        )
+
     # ------------------------------------------------------------------
     # rails
     # ------------------------------------------------------------------
+
+    _RAIL_LOAD_SETTLE_MS = 1500
 
     _APP_PLACEHOLDERS = (
         ("Netflix", "applications-multimedia-symbolic"),
@@ -239,6 +275,14 @@ class HomePage(Adw.NavigationPage):
             self._rails_box.append(rail)
             self._rails.append(rail)
 
+        # Wire visibility tracking so we can flip to the empty state
+        # when every rail comes back empty.
+        for rail in self._rails:
+            rail.connect("notify::visible", self._on_rail_visibility)
+        from gi.repository import GLib
+        GLib.timeout_add(self._RAIL_LOAD_SETTLE_MS,
+                         lambda: (self._maybe_show_empty(), False)[1])
+
         # Apps row: placeholders for commercial streaming services that
         # can't be integrated as native sources (DRM-bound). Wiring to
         # browser/Waydroid happens in Phase 6.
@@ -290,6 +334,9 @@ class HomePage(Adw.NavigationPage):
     def _on_watchlist_changed(self, profile_id: str) -> None:
         if profile_id == self._profile.id:
             self._watchlist_rail.reload()
+
+    def _on_rail_visibility(self, *_a) -> None:
+        self._maybe_show_empty()
 
     def _forward(self, _rail, item: MediaItem) -> None:
         self.emit("item-activated", item)

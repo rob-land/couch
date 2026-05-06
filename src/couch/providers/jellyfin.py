@@ -473,6 +473,31 @@ class JellyfinProvider(MediaProvider):
         )
         return [self._make_item(it) for it in (data or {}).get("Items", [])]
 
+    async def get_next_episode(
+        self, item: MediaItem, credentials: dict[str, Any] | None,
+    ) -> MediaItem | None:
+        if item.content_type is not ContentType.EPISODE or not item.parent_id:
+            return None
+        user_id = self._user_id(credentials)
+        # Pull the show's full episode list and find what follows the
+        # current one. Cheaper than a per-call NextUp query and keeps
+        # behavior predictable across season boundaries.
+        try:
+            data = await self._get(
+                f"/Shows/{item.parent_id}/Episodes",
+                credentials,
+                params={"UserId": user_id, "Fields": _INCLUDE_FIELDS},
+            )
+        except ProviderError:
+            return None
+        episodes = (data or {}).get("Items", []) or []
+        for idx, jf in enumerate(episodes):
+            if jf.get("Id") == item.provider_item_id:
+                if idx + 1 < len(episodes):
+                    return self._make_item(episodes[idx + 1])
+                return None
+        return None
+
     # ------------------------------------------------------------------
     # playback
     # ------------------------------------------------------------------

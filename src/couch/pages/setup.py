@@ -68,6 +68,18 @@ class SetupPage(Adw.NavigationPage):
             lambda *_: self.emit("setup-complete"))
         actions.append(self._finish_btn)
 
+        # Lower-key "skip the source step" link. Profile is still
+        # required (the home page needs an active one), but a user
+        # might want to add their server later — the home page shows
+        # a sign-in banner when no source is configured.
+        self._skip_source_btn = Gtk.Button(label="Skip — set up sources later")
+        self._skip_source_btn.add_css_class("flat")
+        self._skip_source_btn.set_margin_top(12)
+        self._skip_source_btn.connect(
+            "clicked",
+            lambda *_: self.emit("setup-complete"))
+        actions.append(self._skip_source_btn)
+
         outer.set_child(actions)
 
         sources.connect("sources-changed", lambda *_: self._refresh())
@@ -82,4 +94,9 @@ class SetupPage(Adw.NavigationPage):
             self._add_source_btn.set_label("✓ Jellyfin connected")
         if has_profile:
             self._create_profile_btn.set_label("✓ Profile created")
-        self._finish_btn.set_sensitive(has_source and has_profile)
+        # Done lights up once a profile exists; source is optional
+        # and can be added later via the home banner / settings.
+        self._finish_btn.set_sensitive(has_profile)
+        # Hide the skip link once they've set up a source — at that
+        # point Done is the obvious primary action.
+        self._skip_source_btn.set_visible(not has_source and has_profile)

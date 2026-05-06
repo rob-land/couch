@@ -135,6 +135,16 @@ class MediaProvider(abc.ABC):
         """Mark/unmark an item as watched. Default: no-op."""
         return None
 
+    async def get_next_episode(
+        self, item: MediaItem, credentials: dict[str, Any] | None,
+    ) -> MediaItem | None:
+        """Episode that follows ``item`` in the same show.
+
+        ``item`` is expected to be an EPISODE; default returns None
+        (no auto-play next on this provider).
+        """
+        return None
+
     async def close(self) -> None:
         """Release any pooled clients. Default: no-op."""
         return None

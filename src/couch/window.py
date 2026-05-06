@@ -172,7 +172,17 @@ class CouchWindow(Adw.ApplicationWindow):
             return
         page = PlaybackPage(item, self.sources, self.profiles, active)
         page.connect("exit-playback", self._exit_playback)
+        page.connect("play-next", self._on_play_next)
         self.nav.push(page)
+
+    def _on_play_next(self, _page, next_item: MediaItem) -> None:
+        # Pop the finished playback page off the nav stack and push a
+        # fresh one for the next episode. Reload home rails first so
+        # Continue Watching reflects the just-finished item.
+        self.nav.pop()
+        if self._home_page is not None:
+            self._home_page.reload_rails()
+        self._open_playback(next_item)
 
     def _exit_playback(self, _page) -> None:
         self.nav.pop()

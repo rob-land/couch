@@ -315,6 +315,11 @@ window.couch headerbar {
   color: white;
 }
 
+.couch-autoplay-overlay {
+  background-color: alpha(black, 0.85);
+  color: white;
+}
+
 .couch-osd-volume {
   font-size: 18pt;
   font-weight: 600;
