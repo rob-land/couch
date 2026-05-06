@@ -13,7 +13,7 @@ from typing import Callable
 
 from gi.repository import Adw, Gdk, GObject, Gtk
 
-from .. import async_loop, input as input_
+from .. import async_loop, input as input_, metadata
 from ..models import ContentType, MediaItem
 from ..source_manager import SourceManager
 from ..profile import Profile, ProfileManager
@@ -130,18 +130,29 @@ class DetailPage(Adw.NavigationPage):
         title_label.set_wrap(True)
         content.append(title_label)
 
-        meta_parts: list[str] = []
+        # TMDB-driven tagline (populated asynchronously when a token
+        # is configured). Hidden until something arrives.
+        self._tagline_label = Gtk.Label(label="", xalign=0.0)
+        self._tagline_label.add_css_class("couch-detail-tagline")
+        self._tagline_label.set_wrap(True)
+        self._tagline_label.set_visible(False)
+        content.append(self._tagline_label)
+
+        self._meta_parts: list[str] = []
         if item.year:
-            meta_parts.append(str(item.year))
+            self._meta_parts.append(str(item.year))
         if item.rating:
-            meta_parts.append(item.rating.value)
+            self._meta_parts.append(item.rating.value)
         runtime = _format_runtime(item.runtime_seconds)
         if runtime:
-            meta_parts.append(runtime)
-        if meta_parts:
-            meta = Gtk.Label(label=" · ".join(meta_parts), xalign=0.0)
-            meta.add_css_class("couch-detail-meta")
-            content.append(meta)
+            self._meta_parts.append(runtime)
+        self._meta_label = Gtk.Label(
+            label=" · ".join(self._meta_parts) if self._meta_parts else "",
+            xalign=0.0,
+        )
+        self._meta_label.add_css_class("couch-detail-meta")
+        self._meta_label.set_visible(bool(self._meta_parts))
+        content.append(self._meta_label)
 
         if item.genres:
             genre_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
@@ -195,14 +206,17 @@ class DetailPage(Adw.NavigationPage):
         actions.append(self._watchlist_btn)
         self._refresh_watchlist_btn()
 
-        # Trailer slot — disabled until we have a trailer source
-        # (TMDB / YouTube). Keeps the action row layout stable so the
-        # design intent from CLAUDE.md is visible.
-        trailer_btn = Gtk.Button(label="Trailer")
-        trailer_btn.add_css_class("pill")
-        trailer_btn.set_sensitive(False)
-        trailer_btn.set_tooltip_text("Trailer support coming with TMDB integration")
-        actions.append(trailer_btn)
+        # Trailer slot — lights up when TMDB returns a YouTube key.
+        self._trailer_btn = Gtk.Button(label="Trailer")
+        self._trailer_btn.add_css_class("pill")
+        self._trailer_btn.set_sensitive(False)
+        self._trailer_btn.set_tooltip_text(
+            "No trailer found (configure a TMDB token in Settings)"
+        )
+        self._trailer_btn.connect(
+            "clicked", lambda *_: self._open_trailer())
+        self._trailer_url: str | None = None
+        actions.append(self._trailer_btn)
 
         self._watched_btn = Gtk.Button()
         self._watched_btn.add_css_class("pill")
@@ -268,6 +282,16 @@ class DetailPage(Adw.NavigationPage):
         plus_ctrl.connect("key-pressed", self._on_key_pressed)
         self.add_controller(plus_ctrl)
 
+        # Async TMDB enrichment — populates tagline, rating, trailer.
+        async def _enrich():
+            return await metadata.enrich(self._item)
+
+        async_loop.run_async(
+            _enrich(),
+            on_result=self._apply_enrichment,
+            on_error=lambda *_: None,  # silent, integration is optional
+        )
+
     # ------------------------------------------------------------------
 
     def _build_overview(self, parent: Gtk.Box, text: str) -> None:
@@ -304,6 +328,35 @@ class DetailPage(Adw.NavigationPage):
         self._more_btn.set_label(
             "Less" if self._overview_expanded else "More",
         )
+
+    def _apply_enrichment(self, extras: dict) -> None:
+        if not extras:
+            return
+        self._item.extras.update(extras)
+        if extras.get("tagline"):
+            self._tagline_label.set_label(extras["tagline"])
+            self._tagline_label.set_visible(True)
+        if extras.get("tmdb_rating"):
+            star = f"★ {extras['tmdb_rating']:.1f}"
+            self._meta_parts = [star, *self._meta_parts]
+            self._meta_label.set_label(" · ".join(self._meta_parts))
+            self._meta_label.set_visible(True)
+        url = extras.get("trailer_url")
+        if url:
+            self._trailer_url = url
+            self._trailer_btn.set_sensitive(True)
+            self._trailer_btn.set_tooltip_text("Open trailer in browser")
+
+    def _open_trailer(self) -> None:
+        if not self._trailer_url:
+            return
+        try:
+            from gi.repository import Gio
+            Gio.AppInfo.launch_default_for_uri(self._trailer_url, None)
+        except Exception:
+            self._toasts.add_toast(Adw.Toast(
+                title="Couldn't open the trailer", timeout=3,
+            ))
 
     def _cast_line(self) -> str:
         cast = self._item.extras.get("cast") or []

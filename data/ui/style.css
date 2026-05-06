@@ -302,6 +302,13 @@ window.couch headerbar {
   margin-bottom: 8px;
 }
 
+.couch-detail-tagline {
+  font-size: 14pt;
+  font-style: italic;
+  opacity: 0.75;
+  margin: -2px 0 6px 0;
+}
+
 .couch-detail-overview {
   font-size: 15pt;
   line-height: 1.4;

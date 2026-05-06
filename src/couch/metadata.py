@@ -149,6 +149,70 @@ class TMDBClient:
         return r.json()
 
 
+async def enrich(item: "MediaItem") -> dict[str, Any]:  # noqa: F821
+    """Fetch supplemental metadata for ``item`` from TMDB.
+
+    Returns a dict the caller can merge into ``item.extras``. Quietly
+    no-ops when no token is configured or no TMDB id can be resolved.
+    Keys produced:
+
+    - ``tagline``        — short marketing line shown under the title
+    - ``tmdb_rating``    — float 0..10
+    - ``trailer_url``    — YouTube watch URL when a trailer key exists
+    - ``tmdb_id``        — string id used for ``similar`` later
+    - ``tmdb_kind``      — "movie" or "tv"
+    """
+    from .models import ContentType
+    token = tmdb_token()
+    if not token:
+        return {}
+    client = TMDBClient(token)
+    try:
+        kind, tmdb_id = await _resolve_tmdb_id(client, item)
+        if kind is None or tmdb_id is None:
+            return {}
+        out: dict[str, Any] = {"tmdb_id": str(tmdb_id), "tmdb_kind": kind}
+        detail = (await client.movie(tmdb_id)) if kind == "movie" \
+            else await client.tv(tmdb_id)
+        if detail:
+            if detail.get("tagline"):
+                out["tagline"] = detail["tagline"]
+            if detail.get("vote_average"):
+                out["tmdb_rating"] = float(detail["vote_average"])
+        videos = await client.videos(kind, tmdb_id)
+        for v in videos:
+            if (v.get("type") == "Trailer"
+                    and v.get("site") == "YouTube"
+                    and v.get("key")):
+                out["trailer_url"] = f"https://www.youtube.com/watch?v={v['key']}"
+                break
+        return out
+    finally:
+        await client.close()
+
+
+async def _resolve_tmdb_id(client: TMDBClient,
+                           item: "MediaItem"):  # noqa: F821
+    """Return (kind, id) where kind is 'movie' or 'tv'."""
+    from .models import ContentType
+    # Fast path: the provider already wrote a tmdb id into canonical_id.
+    if item.canonical_id and item.canonical_id.startswith("tmdb:"):
+        tmdb_id = item.canonical_id.split(":", 1)[1]
+        kind = "tv" if item.content_type in (
+            ContentType.SHOW, ContentType.EPISODE,
+        ) else "movie"
+        return kind, tmdb_id
+    # Fallback: ask TMDB to find by IMDb id.
+    imdb_id = item.extras.get("imdb_id")
+    if imdb_id:
+        hit = await client.find_by_imdb(imdb_id)
+        if hit and hit.get("id"):
+            kind = ("tv" if hit.get("first_air_date") or hit.get("name")
+                    else "movie")
+            return kind, str(hit["id"])
+    return None, None
+
+
 def poster_url(path: str | None, size: str = "w500") -> str | None:
     if not path:
         return None

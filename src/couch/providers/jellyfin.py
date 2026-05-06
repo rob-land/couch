@@ -382,6 +382,8 @@ class JellyfinProvider(MediaProvider):
             "jellyfin_type": jf.get("Type"),
             "source_display_name": self.source_display_name,
         }
+        if provider_ids.get("Imdb"):
+            extras["imdb_id"] = provider_ids["Imdb"]
         if last_played:
             extras["last_played"] = last_played
         if ctype is ContentType.EPISODE:
