@@ -80,6 +80,13 @@ class HomePage(Adw.NavigationPage):
                             lambda *_: self.emit("library-requested"))
         action_row.append(library_btn)
 
+        refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic")
+        refresh_btn.add_css_class("flat")
+        refresh_btn.add_css_class("circular")
+        refresh_btn.set_tooltip_text("Refresh rails")
+        refresh_btn.connect("clicked", lambda *_: self.reload_rails())
+        action_row.append(refresh_btn)
+
         # Spacer pushes the right-side buttons to the edge.
         spacer = Gtk.Box()
         spacer.set_hexpand(True)

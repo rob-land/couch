@@ -123,6 +123,13 @@ class ProfilePickerPage(Adw.NavigationPage):
             tag.add_css_class("couch-profile-badge")
             box.append(tag)
 
+        last_id = db.get_setting("last_active_profile")
+        if last_id == prof.id:
+            tag = Gtk.Label(label="Last used")
+            tag.add_css_class("couch-profile-badge")
+            tag.add_css_class("couch-profile-last-used")
+            box.append(tag)
+
         btn.connect("clicked", lambda *_: self.emit("profile-chosen", prof))
         return btn
 

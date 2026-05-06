@@ -113,8 +113,12 @@ class CouchTile(Gtk.Button):
         image_loader.fetch(url, self._on_image)
 
     def _badge_text(self) -> str:
-        # First letter of the provider name. Easier to scan at TV
-        # distance than a full word, and survives long display names.
+        # Prefer the source's display name (e.g. "Home Jellyfin")
+        # so two instances of the same provider are distinguishable
+        # by initial. Fall back to the provider type id.
+        display = self.item.extras.get("source_display_name")
+        if display:
+            return str(display)[:1].upper()
         name = self.item.provider_id.split("-", 1)[0]
         return name[:1].upper() if name else "?"
 

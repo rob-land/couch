@@ -54,10 +54,12 @@ class MediaProvider(abc.ABC):
     def __init__(self) -> None:
         self.config: dict[str, Any] = {}
         self.source_id: str = ""
+        self.source_display_name: str = ""
 
     def configure(self, source: SourceConfig) -> None:
         """Apply a ``SourceConfig`` to this instance."""
         self.source_id = source.id
+        self.source_display_name = source.display_name or self.display_name
         self.config = dict(source.config)
 
     @abc.abstractmethod

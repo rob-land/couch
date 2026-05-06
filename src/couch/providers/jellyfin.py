@@ -377,7 +377,10 @@ class JellyfinProvider(MediaProvider):
             progress = None
         played_pct = user_data.get("PlayedPercentage")
         title = jf.get("Name") or ""
-        extras: dict[str, Any] = {"jellyfin_type": jf.get("Type")}
+        extras: dict[str, Any] = {
+            "jellyfin_type": jf.get("Type"),
+            "source_display_name": self.source_display_name,
+        }
         if ctype is ContentType.EPISODE:
             series = jf.get("SeriesName") or ""
             if series:

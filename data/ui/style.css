@@ -313,6 +313,10 @@ window.couch headerbar {
   margin-top: 4px;
 }
 
+.couch-profile-last-used {
+  background-color: alpha(@accent_color, 0.25);
+}
+
 .couch-genre-tag {
   font-size: 12pt;
   padding: 4px 10px;
