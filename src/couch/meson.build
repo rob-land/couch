@@ -29,6 +29,7 @@ python.install_sources(
     'models.py',
     'paths.py',
     'discovery.py',
+    'metadata.py',
     'profile.py',
     'source_manager.py',
     'watchlist.py',

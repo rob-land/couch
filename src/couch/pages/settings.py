@@ -128,6 +128,42 @@ class SettingsPage(Adw.NavigationPage):
         slang_hint.add_css_class("dim-label")
         playback_group.add(slang_hint)
 
+        integrations_group = Adw.PreferencesGroup(
+            title="Integrations",
+            description=(
+                "Optional API keys for richer metadata and scrobbling. "
+                "Couch works without them; nothing leaves the device "
+                "unless you configure these."
+            ),
+        )
+        self._page.add(integrations_group)
+
+        tmdb_row = Adw.PasswordEntryRow(
+            title="TMDB API Read Access Token (Bearer)",
+        )
+        tmdb_row.set_text(db.get_setting("api.tmdb_token") or "")
+        tmdb_row.connect(
+            "changed",
+            lambda r: db.set_setting("api.tmdb_token", r.get_text().strip()),
+        )
+        integrations_group.add(tmdb_row)
+
+        trakt_id_row = Adw.PasswordEntryRow(title="Trakt client ID")
+        trakt_id_row.set_text(db.get_setting("api.trakt_client_id") or "")
+        trakt_id_row.connect(
+            "changed",
+            lambda r: db.set_setting("api.trakt_client_id", r.get_text().strip()),
+        )
+        integrations_group.add(trakt_id_row)
+
+        trakt_secret_row = Adw.PasswordEntryRow(title="Trakt client secret")
+        trakt_secret_row.set_text(db.get_setting("api.trakt_client_secret") or "")
+        trakt_secret_row.connect(
+            "changed",
+            lambda r: db.set_setting("api.trakt_client_secret", r.get_text().strip()),
+        )
+        integrations_group.add(trakt_secret_row)
+
         privacy_group = Adw.PreferencesGroup(title="Privacy")
         self._page.add(privacy_group)
         clear_search_row = Adw.ActionRow(
