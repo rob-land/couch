@@ -1,0 +1,5 @@
+data/land.rob.Couch.desktop.in
+data/land.rob.Couch.metainfo.xml.in
+data/ui/window.blp
+data/ui/help-overlay.blp
+src/couch/window.py

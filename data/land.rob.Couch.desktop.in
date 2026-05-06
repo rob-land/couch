@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Couch
+GenericName=Couch
+Comment=A native GNOME application
+Exec=couch
+Icon=land.rob.Couch
+Terminal=false
+Type=Application
+Categories=GTK;
+StartupNotify=true
+StartupWMClass=land.rob.Couch
