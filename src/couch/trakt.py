@@ -155,3 +155,81 @@ def clear_token(profile_id: str) -> None:
             "AND source_id = ?",
             (profile_id, _TRAKT_SOURCE_ID),
         )
+
+
+# ----------------------------------------------------------------------
+# Scrobbling
+# ----------------------------------------------------------------------
+
+
+def _scrobble_payload(item, progress_percent: float) -> dict[str, Any] | None:
+    """Build the scrobble JSON for ``item``.
+
+    Returns None when there's no usable id — Trakt won't match by
+    title alone for ambiguous content.
+    """
+    from .models import ContentType
+    ids: dict[str, Any] = {}
+    if item.canonical_id and item.canonical_id.startswith("tmdb:"):
+        ids["tmdb"] = int(item.canonical_id.split(":", 1)[1])
+    elif item.canonical_id and item.canonical_id.startswith("tvdb:"):
+        ids["tvdb"] = int(item.canonical_id.split(":", 1)[1])
+    elif item.extras.get("imdb_id"):
+        ids["imdb"] = item.extras["imdb_id"]
+    if not ids:
+        return None
+    body: dict[str, Any] = {"progress": max(0.0, min(100.0, progress_percent))}
+    if item.content_type is ContentType.MOVIE:
+        body["movie"] = {"ids": ids}
+    elif item.content_type in (ContentType.SHOW, ContentType.EPISODE):
+        body["episode"] = {"ids": ids}
+        if item.season_index is not None and item.episode_index is not None:
+            body["episode"].update({
+                "season": item.season_index,
+                "number": item.episode_index,
+            })
+    else:
+        return None
+    return body
+
+
+async def _scrobble(profile_id: str, action: str, item,
+                    progress_percent: float) -> None:
+    if not is_configured():
+        return
+    token = stored_token(profile_id)
+    if not token or not token.get("access_token"):
+        return
+    body = _scrobble_payload(item, progress_percent)
+    if body is None:
+        return
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token['access_token']}",
+        "trakt-api-version": "2",
+        "trakt-api-key": metadata.trakt_client_id() or "",
+    }
+    async with httpx.AsyncClient(base_url=_API, timeout=10.0,
+                                  headers=headers) as c:
+        try:
+            r = await c.post(f"/scrobble/{action}", json=body)
+            if r.status_code >= 400:
+                debug.log("trakt scrobble %s -> %s: %s",
+                          action, r.status_code, r.text[:200])
+        except httpx.HTTPError as exc:
+            debug.exception(f"trakt scrobble {action} failed", exc)
+
+
+async def scrobble_start(profile_id: str, item,
+                         progress_percent: float) -> None:
+    await _scrobble(profile_id, "start", item, progress_percent)
+
+
+async def scrobble_pause(profile_id: str, item,
+                         progress_percent: float) -> None:
+    await _scrobble(profile_id, "pause", item, progress_percent)
+
+
+async def scrobble_stop(profile_id: str, item,
+                        progress_percent: float) -> None:
+    await _scrobble(profile_id, "stop", item, progress_percent)

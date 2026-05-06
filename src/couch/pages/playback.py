@@ -14,7 +14,7 @@ from typing import Callable
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from .. import async_loop, db, debug, input as input_
+from .. import async_loop, db, debug, input as input_, trakt
 from ..models import ContentType, MediaItem, StreamInfo
 from ..profile import Profile, ProfileManager
 from ..source_manager import SourceManager
@@ -345,6 +345,13 @@ class PlaybackPage(Adw.NavigationPage):
         # never reports a frame (covers VOs where neither time-pos
         # nor video-out-params land quickly).
         GLib.timeout_add_seconds(5, self._hide_loading)
+        # Trakt scrobble: tell Trakt we started watching. Quietly
+        # no-ops when no token is configured for this profile.
+        async_loop.run_async(
+            trakt.scrobble_start(self._profile.id, self._item,
+                                 self._progress_percent()),
+            on_error=lambda *_: None,
+        )
 
     def _init_mpv(self) -> bool:
         if self._mpv is not None:
@@ -721,12 +728,25 @@ class PlaybackPage(Adw.NavigationPage):
             return
         try:
             self._mpv.pause = not self._mpv.pause
+            now_paused = bool(self._mpv.pause)
         except Exception as exc:
             debug.exception("toggle pause failed", exc)
+            now_paused = False
         # User-initiated pause; clear the auto flag so a focus change
         # doesn't unpause behind their back.
         self._auto_paused = False
+        # Mirror state to Trakt.
+        scrobble = trakt.scrobble_pause if now_paused else trakt.scrobble_start
+        async_loop.run_async(
+            scrobble(self._profile.id, self._item, self._progress_percent()),
+            on_error=lambda *_: None,
+        )
         self._show_osd()
+
+    def _progress_percent(self) -> float:
+        if self._duration and self._duration > 0:
+            return 100.0 * (self._position / self._duration)
+        return 0.0
 
     def _seek_relative(self, delta: float) -> None:
         if self._mpv is None:
@@ -794,6 +814,12 @@ class PlaybackPage(Adw.NavigationPage):
         if self._sleep_timer:
             GLib.source_remove(self._sleep_timer)
             self._sleep_timer = 0
+        # Final scrobble so Trakt knows we stopped here.
+        async_loop.run_async(
+            trakt.scrobble_stop(self._profile.id, self._item,
+                                self._progress_percent()),
+            on_error=lambda *_: None,
+        )
         self.emit("exit-playback")
 
     def _show_message(self, message: str) -> None:
