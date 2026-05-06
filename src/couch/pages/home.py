@@ -296,6 +296,18 @@ class HomePage(Adw.NavigationPage):
         self._rails_box.append(recently_added)
         self._rails.append(recently_added)
 
+        # TMDB-powered Trending rail. Hidden when no TMDB token is
+        # configured (the loader returns an empty list and the rail
+        # auto-hides).
+        trending = CouchRail(
+            "Trending This Week",
+            orientation="poster",
+            loader=lambda: self._agg.trending(self._profile, limit=24),
+        )
+        trending.connect("item-activated", self._on_trending_activated)
+        self._rails_box.append(trending)
+        self._rails.append(trending)
+
         for ctype, title in [
             (ContentType.MOVIE, "Movies"),
             (ContentType.SHOW, "Shows"),
@@ -371,6 +383,39 @@ class HomePage(Adw.NavigationPage):
     def _on_watchlist_changed(self, profile_id: str) -> None:
         if profile_id == self._profile.id:
             self._watchlist_rail.reload()
+
+    def _on_trending_activated(self, _rail, tmdb_item: MediaItem) -> None:
+        # Trending tiles are TMDB-only; resolve to a local source
+        # before navigating. If no source has the title, surface a
+        # toast — playing requires the item being in the user's
+        # library.
+        from .. import async_loop
+
+        async def _resolve():
+            return await self._agg.search(self._profile, tmdb_item.title)
+
+        def _on_results(matches):
+            for m in matches:
+                if m.canonical_id and m.canonical_id == tmdb_item.canonical_id:
+                    self.emit("item-activated", m)
+                    return
+            # Fall back: same year + same title.
+            for m in matches:
+                if (m.title.lower() == tmdb_item.title.lower()
+                        and (not tmdb_item.year or m.year == tmdb_item.year)):
+                    self.emit("item-activated", m)
+                    return
+            self.show_toast(
+                f"“{tmdb_item.title}” isn't in your library yet."
+            )
+
+        async_loop.run_async(
+            _resolve(),
+            on_result=_on_results,
+            on_error=lambda *_: self.show_toast(
+                f"Couldn't search for “{tmdb_item.title}”"
+            ),
+        )
 
     def _on_rail_visibility(self, *_a) -> None:
         self._maybe_show_empty()

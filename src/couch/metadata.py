@@ -268,6 +268,31 @@ async def _resolve_tmdb_id(client: TMDBClient,
     return None, None
 
 
+async def trending_items(limit: int = 24) -> list[dict[str, Any]]:
+    """Return raw TMDB trending hits (mixed movies + TV).
+
+    Empty list when no token is configured. Each entry is the raw
+    TMDB JSON augmented with a normalized ``kind`` field
+    ("movie" / "tv") for downstream callers.
+    """
+    token = tmdb_token()
+    if not token:
+        return []
+    client = TMDBClient(token)
+    try:
+        hits = await client.trending(kind="all", window="week")
+    finally:
+        await client.close()
+    out: list[dict[str, Any]] = []
+    for hit in hits[:limit]:
+        media = hit.get("media_type")
+        if media not in ("movie", "tv"):
+            continue
+        hit["kind"] = media
+        out.append(hit)
+    return out
+
+
 def poster_url(path: str | None, size: str = "w500") -> str | None:
     if not path:
         return None

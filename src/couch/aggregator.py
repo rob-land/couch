@@ -171,3 +171,44 @@ class ContentAggregator:
             lambda p, c: p.get_recently_added(c, limit=limit),
         )
         return items[:limit]
+
+    async def trending(self, profile: Profile,
+                       limit: int = 24) -> list[MediaItem]:
+        """TMDB-powered Trending rail.
+
+        Items have an empty provider_id; tile activation should do a
+        title-based search to find a local match before navigating.
+        Empty list when no TMDB token is configured.
+        """
+        from . import metadata
+        hits = await metadata.trending_items(limit=limit)
+        out: list[MediaItem] = []
+        for hit in hits:
+            kind = hit.get("kind")
+            tmdb_id = hit.get("id")
+            if not tmdb_id:
+                continue
+            title = hit.get("title") or hit.get("name") or ""
+            if not title:
+                continue
+            year = None
+            date_str = hit.get("release_date") or hit.get("first_air_date")
+            if date_str and len(date_str) >= 4:
+                try:
+                    year = int(date_str[:4])
+                except ValueError:
+                    pass
+            out.append(MediaItem(
+                provider_id="",
+                provider_item_id=f"tmdb:{tmdb_id}",
+                title=title,
+                content_type=(ContentType.SHOW if kind == "tv"
+                              else ContentType.MOVIE),
+                description=hit.get("overview") or "",
+                year=year,
+                poster_url=metadata.poster_url(hit.get("poster_path")),
+                backdrop_url=metadata.backdrop_url(hit.get("backdrop_path")),
+                canonical_id=f"tmdb:{tmdb_id}",
+                extras={"trending": True, "tmdb_kind": kind},
+            ))
+        return out
