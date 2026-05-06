@@ -1,0 +1,127 @@
+"""Search page — single text entry with debounced fan-out across sources.
+
+Default focus lands on the entry. On TV the user mostly speaks search
+or types via on-screen keyboard; we lean on GTK's built-in
+``GtkText`` so input methods plug in naturally.
+"""
+
+from __future__ import annotations
+
+from gi.repository import Adw, GLib, GObject, Gtk
+
+from .. import async_loop, input as input_
+from ..aggregator import ContentAggregator
+from ..models import MediaItem
+from ..profile import Profile
+from ..widgets.tile import CouchTile
+
+
+class SearchPage(Adw.NavigationPage):
+    __gtype_name__ = "CouchSearchPage"
+
+    __gsignals__ = {
+        "item-activated": (GObject.SignalFlags.RUN_FIRST, None, (object,)),
+    }
+
+    def __init__(self, aggregator: ContentAggregator,
+                 profile: Profile) -> None:
+        super().__init__(title="Search")
+        self._agg = aggregator
+        self._profile = profile
+        self._debounce_source: int = 0
+        self._inflight_token: int = 0
+
+        toolbar = Adw.ToolbarView()
+        self.set_child(toolbar)
+        header = Adw.HeaderBar()
+        toolbar.add_top_bar(header)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        outer.set_margin_top(24)
+        outer.set_margin_bottom(48)
+        outer.set_margin_start(48)
+        outer.set_margin_end(48)
+        toolbar.set_content(outer)
+
+        self._entry = Gtk.SearchEntry()
+        self._entry.set_placeholder_text(
+            "Search across all your sources…")
+        self._entry.connect("search-changed", self._on_changed)
+        outer.append(self._entry)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        outer.append(scroller)
+
+        self._grid = Gtk.FlowBox()
+        self._grid.set_max_children_per_line(8)
+        self._grid.set_min_children_per_line(2)
+        self._grid.set_selection_mode(Gtk.SelectionMode.NONE)
+        self._grid.set_homogeneous(True)
+        scroller.set_child(self._grid)
+
+        self._status = Gtk.Label(label="Type to search.")
+        self._status.add_css_class("title-3")
+        self._status.set_margin_top(48)
+        self._grid.append(self._status)
+
+        input_.attach(self, self._on_action)
+
+        # Defer focus until mapped so it actually takes.
+        self.connect("realize", lambda *_: self._entry.grab_focus())
+
+    def _on_changed(self, *_a) -> None:
+        if self._debounce_source:
+            GLib.source_remove(self._debounce_source)
+        self._debounce_source = GLib.timeout_add(220, self._fire_search)
+
+    def _fire_search(self) -> bool:
+        self._debounce_source = 0
+        query = self._entry.get_text().strip()
+        if not query:
+            self._show_status("Type to search.")
+            return False
+        self._show_status("Searching…")
+        self._inflight_token += 1
+        token = self._inflight_token
+
+        async def _go():
+            return await self._agg.search(self._profile, query)
+
+        async_loop.run_async(
+            _go(),
+            on_result=lambda items, t=token: self._on_results(t, items),
+        )
+        return False
+
+    def _show_status(self, text: str) -> None:
+        child = self._grid.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self._grid.remove(child)
+            child = nxt
+        self._status = Gtk.Label(label=text)
+        self._status.add_css_class("title-3")
+        self._status.set_margin_top(48)
+        self._grid.append(self._status)
+
+    def _on_results(self, token: int, items: list[MediaItem]) -> None:
+        if token != self._inflight_token:
+            return
+        if not items:
+            self._show_status("No matches.")
+            return
+        child = self._grid.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self._grid.remove(child)
+            child = nxt
+        for it in items[:120]:
+            tile = CouchTile(it, orientation="poster")
+            tile.connect("activated-item",
+                         lambda _t, item: self.emit("item-activated", item))
+            self._grid.append(tile)
+
+    def _on_action(self, action: input_.Action) -> bool:
+        return False

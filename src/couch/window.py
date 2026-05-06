@@ -1,22 +1,229 @@
-from gi.repository import Adw, Gio, Gtk
+"""Main window — owns the navigation stack and wires pages together."""
+
+from __future__ import annotations
+
+from gi.repository import Adw, Gio, GLib, GObject, Gtk
+
+from . import db, debug, input as input_
+from .aggregator import ContentAggregator
+from .dialogs.add_source import AddSourceDialog
+from .dialogs.edit_profile import EditProfileDialog
+from .dialogs.pin_entry import PinEntryDialog
+from .dialogs.sign_in import SignInDialog
+from .models import MediaItem
+from .pages.detail import DetailPage
+from .pages.home import HomePage
+from .pages.library import LibraryPage
+from .pages.playback import PlaybackPage
+from .pages.profile_picker import ProfilePickerPage
+from .pages.search import SearchPage
+from .pages.settings import SettingsPage
+from .pages.setup import SetupPage
+from .profile import Profile, ProfileManager
+from .source_manager import SourceManager
 
 
-@Gtk.Template(resource_path="/land/rob/Couch/ui/window.ui")
 class CouchWindow(Adw.ApplicationWindow):
     __gtype_name__ = "CouchWindow"
 
-    window_title: Adw.WindowTitle = Gtk.Template.Child()
-
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        self.add_css_class("couch")
+        self.set_default_size(1280, 720)
+        self.set_title("Couch")
 
+        # Initialize state.
+        db.init()
+        self.profiles = ProfileManager()
+        self.sources = SourceManager()
+        self.aggregator = ContentAggregator(self.sources, self.profiles)
+
+        # Top-level navigation view holds all pages.
+        self.nav = Adw.NavigationView()
+        self.set_content(self.nav)
+
+        # Track the active home page so we can poke it after a sign-in.
+        self._home_page: HomePage | None = None
+
+        # Window-level keyboard shortcuts.
         action = Gio.SimpleAction.new("show-help-overlay", None)
         action.connect("activate", self._show_help_overlay)
         self.add_action(action)
 
+        # Top-of-stack: profile picker (or first-run setup).
+        GLib.idle_add(self._present_initial)
+
+    # ------------------------------------------------------------------
+    # initial flow
+    # ------------------------------------------------------------------
+
+    def _present_initial(self) -> bool:
+        if not self.sources.configs() and not self.profiles.has_any():
+            self._push_setup()
+        else:
+            self._push_profile_picker()
+        return False
+
+    def _push_setup(self) -> None:
+        page = SetupPage(self.sources, self.profiles)
+        page.connect("add-jellyfin-requested",
+                     lambda *_: self._open_add_source("jellyfin"))
+        page.connect("create-profile-requested",
+                     lambda *_: self._open_create_profile())
+        page.connect("setup-complete",
+                     lambda *_: self._after_setup())
+        self.nav.replace([page])
+
+    def _after_setup(self) -> None:
+        self._push_profile_picker()
+
+    # ------------------------------------------------------------------
+    # profile flow
+    # ------------------------------------------------------------------
+
+    def _push_profile_picker(self) -> None:
+        self._home_page = None
+        page = ProfilePickerPage(self.profiles)
+        page.connect("profile-chosen", self._on_profile_chosen)
+        page.connect("manage-requested",
+                     lambda *_: self._open_settings(profile=None))
+        page.connect("create-requested",
+                     lambda *_: self._open_create_profile())
+        self.nav.replace([page])
+
+    def _on_profile_chosen(self, _picker, profile: Profile) -> None:
+        if self.profiles.needs_pin_to_enter(profile.id):
+            dialog = PinEntryDialog(self.profiles, profile)
+            dialog.connect("verified",
+                           lambda *_: self._enter_profile(profile))
+            dialog.present(self)
+            return
+        self._enter_profile(profile)
+
+    def _enter_profile(self, profile: Profile) -> None:
+        self.profiles.set_active(profile.id)
+        self._push_home(profile)
+
+    # ------------------------------------------------------------------
+    # main navigation
+    # ------------------------------------------------------------------
+
+    def _push_home(self, profile: Profile) -> None:
+        home = HomePage(self.aggregator, self.sources, self.profiles, profile)
+        home.connect("item-activated", self._on_item_activated)
+        home.connect("search-requested",
+                     lambda *_: self._push_search(profile))
+        home.connect("library-requested",
+                     lambda *_: self._push_library(profile))
+        home.connect("switch-profile-requested",
+                     lambda *_: self._switch_profile())
+        home.connect("settings-requested",
+                     lambda *_: self._open_settings(profile=profile))
+        home.connect("sign-in-requested",
+                     lambda _h, sid: self._open_sign_in(sid))
+        self._home_page = home
+        self.nav.replace([home])
+
+    def _push_search(self, profile: Profile) -> None:
+        page = SearchPage(self.aggregator, profile)
+        page.connect("item-activated", self._on_item_activated)
+        self.nav.push(page)
+
+    def _push_library(self, profile: Profile) -> None:
+        page = LibraryPage(self.aggregator, profile)
+        page.connect("item-activated", self._on_item_activated)
+        self.nav.push(page)
+
+    def _on_item_activated(self, _src, item: MediaItem) -> None:
+        active = self.profiles.active
+        if active is None:
+            return
+        page = DetailPage(item, self.sources, self.profiles, active)
+        page.connect("play-requested",
+                     lambda _p, it: self._open_playback(it))
+        page.connect("item-activated",
+                     lambda _p, it: self._on_item_activated(_p, it))
+        self.nav.push(page)
+
+    def _open_playback(self, item: MediaItem) -> None:
+        active = self.profiles.active
+        if active is None:
+            return
+        page = PlaybackPage(item, self.sources, self.profiles, active)
+        page.connect("exit-playback", self._exit_playback)
+        self.nav.push(page)
+
+    def _exit_playback(self, _page) -> None:
+        self.nav.pop()
+
+    def _switch_profile(self) -> None:
+        self.profiles.clear_active()
+        self._push_profile_picker()
+
+    # ------------------------------------------------------------------
+    # settings + dialogs
+    # ------------------------------------------------------------------
+
+    def _open_settings(self, *, profile: Profile | None) -> None:
+        page = SettingsPage(self.sources, self.profiles,
+                            active_profile=profile)
+        page.connect("add-source-requested",
+                     lambda _p, pid: self._open_add_source(pid))
+        page.connect("create-profile-requested",
+                     lambda *_: self._open_create_profile())
+        page.connect("edit-profile-requested",
+                     lambda _p, prof: self._open_edit_profile(prof))
+        page.connect("sign-in-requested",
+                     lambda _p, sid: self._open_sign_in(sid))
+        self.nav.push(page)
+
+    def _open_add_source(self, provider_id: str) -> None:
+        dialog = AddSourceDialog(provider_id, self.sources, self.profiles,
+                                 self.profiles.active)
+        dialog.connect("source-added", lambda *_: self._after_credentials_change())
+        dialog.present(self)
+
+    def _open_sign_in(self, source_id: str) -> None:
+        active = self.profiles.active
+        if active is None:
+            return
+        dialog = SignInDialog(self.sources, self.profiles, active, source_id)
+        dialog.connect("signed-in",
+                       lambda *_: self._after_credentials_change())
+        dialog.present(self)
+
+    def _after_credentials_change(self) -> None:
+        # Repopulate any visible home rails and refresh the banner.
+        if self._home_page is not None:
+            self._home_page.reload_rails()
+        # Pop back to the home page if the user is staring at the settings
+        # page after a successful sign-in — they probably want to go watch
+        # something now.
+        # (No-op if there's nothing to pop.)
+        try:
+            self.nav.pop()
+        except Exception:
+            pass
+
+    def _open_create_profile(self) -> None:
+        dialog = EditProfileDialog(self.profiles, None)
+        dialog.connect("profile-saved", lambda *_: None)
+        dialog.present(self)
+
+    def _open_edit_profile(self, profile: Profile) -> None:
+        dialog = EditProfileDialog(self.profiles, profile)
+        dialog.present(self)
+
+    # ------------------------------------------------------------------
+    # help overlay (keyboard shortcuts)
+    # ------------------------------------------------------------------
+
     def _show_help_overlay(self, *_):
-        builder = Gtk.Builder.new_from_resource(
-            "/land/rob/Couch/ui/help-overlay.ui")
-        overlay = builder.get_object("help_overlay")
-        overlay.set_transient_for(self)
-        overlay.present()
+        try:
+            builder = Gtk.Builder.new_from_resource(
+                "/land/rob/Couch/ui/help-overlay.ui")
+            overlay = builder.get_object("help_overlay")
+            overlay.set_transient_for(self)
+            overlay.present()
+        except Exception as exc:
+            debug.exception("help overlay failed", exc)

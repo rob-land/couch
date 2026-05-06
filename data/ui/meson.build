@@ -11,12 +11,20 @@ blueprints = custom_target('blueprints',
   command: [blueprint_compiler, 'batch-compile', '@OUTPUT@', '@CURRENT_SOURCE_DIR@', '@INPUT@'],
 )
 
+# Copy raw resource inputs (CSS) into the build dir so gnome.compile_resources
+# can find them next to the blueprint outputs.
+style_css = configure_file(
+  input:  'style.css',
+  output: 'style.css',
+  copy:   true,
+)
+
 gresource = gnome.compile_resources(
   application_id,
   application_id + '.gresource.xml',
   gresource_bundle: true,
   install: true,
   install_dir: pkgdatadir,
-  dependencies: blueprints,
+  dependencies: [blueprints, style_css],
   source_dir: meson.current_build_dir(),
 )

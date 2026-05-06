@@ -1,0 +1,321 @@
+/* Couch — TV-appropriate stylesheet.
+ *
+ * Larger fonts, big focus rings, generous touch targets, hover states
+ * disabled. Follows the accent colours libadwaita exposes so the app
+ * still respects the user's system theme.
+ */
+
+window.couch {
+  background-color: @window_bg_color;
+  color: @window_fg_color;
+}
+
+/* Bigger base font everywhere. */
+window.couch,
+window.couch label,
+window.couch button {
+  font-size: 18pt;
+}
+
+window.couch headerbar {
+  min-height: 56px;
+  padding: 6px 12px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tile + rail                                                         */
+/* ------------------------------------------------------------------ */
+
+.couch-tile {
+  background-color: alpha(@card_bg_color, 0.85);
+  border-radius: 14px;
+  padding: 0;
+  margin: 8px;
+  transition: transform 150ms ease, box-shadow 150ms ease,
+              background-color 150ms ease;
+  /* Prevent the focus ring from being clipped by the parent. */
+  outline: none;
+}
+
+.couch-tile:hover {
+  /* Hover doesn't exist on TV. Don't rely on it. */
+  background-color: alpha(@card_bg_color, 0.85);
+}
+
+.couch-tile:focus,
+.couch-tile:focus-visible,
+.couch-tile.focused {
+  outline: 4px solid @accent_color;
+  outline-offset: 2px;
+  background-color: alpha(@accent_bg_color, 0.18);
+  transform: scale(1.05);
+  box-shadow: 0 8px 28px alpha(black, 0.55);
+}
+
+.couch-tile picture,
+.couch-tile image {
+  border-radius: 12px;
+}
+
+.couch-tile-poster {
+  background-color: shade(@card_bg_color, 0.85);
+  border-radius: 12px;
+  min-width: 180px;
+  min-height: 270px;
+}
+
+.couch-tile-backdrop {
+  background-color: shade(@card_bg_color, 0.85);
+  border-radius: 12px;
+  min-width: 320px;
+  min-height: 180px;
+}
+
+.couch-tile-title {
+  font-size: 16pt;
+  font-weight: 600;
+  margin-top: 6px;
+  margin-bottom: 2px;
+  padding: 0 8px;
+}
+
+.couch-tile-subtitle {
+  font-size: 12pt;
+  opacity: 0.75;
+  padding: 0 8px 8px 8px;
+}
+
+.couch-tile-source-badge {
+  background-color: alpha(black, 0.55);
+  color: white;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11pt;
+  font-weight: 500;
+  margin: 6px;
+}
+
+/* Continue-watching progress overlay. */
+.couch-progress-track {
+  background-color: alpha(white, 0.2);
+  min-height: 4px;
+  border-radius: 2px;
+  margin: 0 8px 6px 8px;
+}
+
+.couch-progress-fill {
+  background-color: @accent_color;
+  min-height: 4px;
+  border-radius: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Rails                                                               */
+/* ------------------------------------------------------------------ */
+
+.couch-rail-title {
+  font-size: 22pt;
+  font-weight: 700;
+  margin: 24px 32px 10px 32px;
+}
+
+.couch-rail-scroller {
+  background-color: transparent;
+  padding: 0 24px;
+}
+
+.couch-rail-scroller scrollbar {
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Status / placeholder                                                */
+/* ------------------------------------------------------------------ */
+
+.couch-skeleton {
+  background-color: alpha(@card_bg_color, 0.5);
+  border-radius: 12px;
+  min-width: 180px;
+  min-height: 270px;
+  margin: 8px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Profile picker                                                      */
+/* ------------------------------------------------------------------ */
+
+.couch-profile-tile {
+  background-color: alpha(@card_bg_color, 0.6);
+  border-radius: 24px;
+  padding: 24px;
+  margin: 16px;
+  min-width: 220px;
+  min-height: 280px;
+  transition: transform 150ms ease, background-color 150ms ease,
+              box-shadow 150ms ease;
+}
+
+.couch-profile-tile:focus,
+.couch-profile-tile:focus-visible {
+  outline: 4px solid @accent_color;
+  outline-offset: 4px;
+  transform: scale(1.07);
+  box-shadow: 0 12px 36px alpha(black, 0.6);
+}
+
+.couch-profile-name {
+  font-size: 24pt;
+  font-weight: 600;
+  margin-top: 16px;
+}
+
+.couch-profile-badge {
+  font-size: 12pt;
+  opacity: 0.75;
+  margin-top: 4px;
+}
+
+.couch-profile-avatar {
+  min-width: 160px;
+  min-height: 160px;
+  border-radius: 80px;
+  background-color: @accent_bg_color;
+  color: white;
+  font-size: 64pt;
+  font-weight: 500;
+}
+
+/* Per-profile accent colours, picked by hashing the name. Avoid
+ * reaching for inline CssProvider().load_from_string for this.
+ * The selectors stack the avatar class with the accent class so the
+ * accent rule wins specificity over the bare .couch-profile-avatar. */
+.couch-profile-avatar.couch-accent-0 { background-color: #3584e4; }
+.couch-profile-avatar.couch-accent-1 { background-color: #33d17a; }
+.couch-profile-avatar.couch-accent-2 { background-color: #f6d32d; color: #2e2e2e; }
+.couch-profile-avatar.couch-accent-3 { background-color: #ff7800; }
+.couch-profile-avatar.couch-accent-4 { background-color: #e01b24; }
+.couch-profile-avatar.couch-accent-5 { background-color: #9141ac; }
+.couch-profile-avatar.couch-accent-6 { background-color: #26a269; }
+.couch-profile-avatar.couch-accent-7 { background-color: #1c71d8; }
+
+/* ------------------------------------------------------------------ */
+/* PIN keypad                                                          */
+/* ------------------------------------------------------------------ */
+
+.couch-pin-key {
+  font-size: 28pt;
+  font-weight: 500;
+  min-width: 96px;
+  min-height: 96px;
+  margin: 8px;
+  border-radius: 16px;
+  background-color: alpha(@card_bg_color, 0.6);
+}
+
+.couch-pin-key:focus,
+.couch-pin-key:focus-visible {
+  outline: 4px solid @accent_color;
+  outline-offset: 2px;
+  background-color: alpha(@accent_bg_color, 0.4);
+}
+
+.couch-pin-dots {
+  font-size: 36pt;
+  letter-spacing: 12px;
+  margin: 24px 0;
+}
+
+.couch-pin-error {
+  color: @error_color;
+  font-size: 14pt;
+  margin-top: 8px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Quick Connect                                                       */
+/* ------------------------------------------------------------------ */
+
+.couch-quickconnect-code {
+  font-size: 64pt;
+  font-weight: 700;
+  letter-spacing: 8px;
+  font-family: monospace;
+  color: @accent_color;
+  margin: 16px 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Detail page                                                         */
+/* ------------------------------------------------------------------ */
+
+.couch-detail-backdrop {
+  min-height: 480px;
+}
+
+.couch-detail-title {
+  font-size: 42pt;
+  font-weight: 700;
+  margin: 16px 0 4px 0;
+}
+
+.couch-detail-meta {
+  font-size: 16pt;
+  opacity: 0.8;
+  margin-bottom: 16px;
+}
+
+.couch-detail-overview {
+  font-size: 17pt;
+  margin-bottom: 24px;
+  line-height: 1.4;
+}
+
+.couch-play-button {
+  font-size: 22pt;
+  font-weight: 600;
+  padding: 18px 32px;
+  border-radius: 14px;
+  min-width: 260px;
+}
+
+.couch-play-button:focus,
+.couch-play-button:focus-visible {
+  outline: 4px solid @accent_color;
+  outline-offset: 3px;
+  transform: scale(1.04);
+}
+
+/* ------------------------------------------------------------------ */
+/* Playback OSD                                                        */
+/* ------------------------------------------------------------------ */
+
+.couch-osd {
+  background: linear-gradient(to top,
+                              alpha(black, 0.85),
+                              alpha(black, 0.0));
+  padding: 32px;
+  color: white;
+}
+
+.couch-osd-title {
+  font-size: 22pt;
+  font-weight: 600;
+  color: white;
+}
+
+.couch-osd-time {
+  font-size: 16pt;
+  color: alpha(white, 0.85);
+}
+
+.couch-osd-scrubber trough {
+  min-height: 8px;
+  background-color: alpha(white, 0.25);
+  border-radius: 4px;
+}
+
+.couch-osd-scrubber highlight {
+  min-height: 8px;
+  background-color: @accent_color;
+  border-radius: 4px;
+}

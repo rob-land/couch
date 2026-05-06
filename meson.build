@@ -23,6 +23,7 @@ conf = configuration_data()
 conf.set('PYTHON',     python.full_path())
 conf.set('APP_ID',     application_id)
 conf.set('VERSION',    meson.project_version())
+conf.set('BINDIR',     bindir)
 conf.set('PKGDATADIR', pkgdatadir)
 conf.set('LOCALEDIR',  localedir)
 

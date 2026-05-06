@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Couch
+Comment=Open source 10-foot TV streaming shell
+Exec=@PKGDATADIR@/couch-session-launcher
+Type=Application
+DesktopNames=couch

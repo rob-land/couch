@@ -1,17 +1,39 @@
+"""Application entry point.
+
+Builds the GTK Application, loads the global stylesheet, opens the
+main window. Run with ``--debug`` to enable verbose logging.
+"""
+
+from __future__ import annotations
+
+import os
 import sys
 
-from gi.repository import Adw, Gio
+from gi.repository import Adw, Gdk, Gio, Gtk
 
-from couch import APP_ID
-from couch.window import CouchWindow
+from . import APP_ID, APP_NAME, VERSION, debug, paths
+from .async_loop import start as start_async_loop, stop as stop_async_loop
+from .window import CouchWindow
+
+
+_CSS_RESOURCE = "/land/rob/Couch/css/style.css"
 
 
 class CouchApplication(Adw.Application):
     def __init__(self):
         super().__init__(
             application_id=APP_ID,
-            flags=Gio.ApplicationFlags.DEFAULT_FLAGS,
+            flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
         )
+        self.add_main_option(
+            "debug", b"d", 0, 0,
+            "Enable verbose logging on stderr", None,
+        )
+        self.add_main_option(
+            "kiosk", b"k", 0, 0,
+            "Run fullscreen with no window controls (TV mode)", None,
+        )
+
         about_action = Gio.SimpleAction.new("about", None)
         about_action.connect("activate", self._show_about)
         self.add_action(about_action)
@@ -20,21 +42,71 @@ class CouchApplication(Adw.Application):
         quit_action.connect("activate", lambda *_: self.quit())
         self.add_action(quit_action)
         self.set_accels_for_action("app.quit", ["<Control>q"])
-        self.set_accels_for_action("win.show-help-overlay", ["<Control>question"])
+        self.set_accels_for_action("win.show-help-overlay",
+                                   ["<Control>question"])
+
+        self._kiosk = False
+
+    # ------------------------------------------------------------------
+    # lifecycle
+    # ------------------------------------------------------------------
+
+    def do_command_line(self, command_line):
+        opts = command_line.get_options_dict().end().unpack()
+        if opts.get("debug") or os.environ.get("COUCH_DEBUG"):
+            debug.enable()
+        if opts.get("kiosk") or os.environ.get("COUCH_KIOSK"):
+            self._kiosk = True
+        debug.log("data dir: %s", paths.data_dir())
+        debug.log("cache dir: %s", paths.cache_dir())
+        self.activate()
+        return 0
 
     def do_activate(self):
+        self._load_css()
+        start_async_loop()
         win = self.props.active_window
         if win is None:
             win = CouchWindow(application=self)
+        if self._kiosk:
+            win.fullscreen()
         win.present()
 
+    def do_shutdown(self):
+        stop_async_loop()
+        Adw.Application.do_shutdown(self)
+
+    # ------------------------------------------------------------------
+    # styling
+    # ------------------------------------------------------------------
+
+    def _load_css(self) -> None:
+        provider = Gtk.CssProvider()
+        try:
+            provider.load_from_resource(_CSS_RESOURCE)
+        except Exception as exc:
+            debug.exception("css load failed", exc)
+            return
+        display = Gdk.Display.get_default()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display, provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+            )
+
+    # ------------------------------------------------------------------
+    # about
+    # ------------------------------------------------------------------
+
     def _show_about(self, *_):
-        from couch import APP_NAME, VERSION
         about = Adw.AboutDialog(
             application_name=APP_NAME,
             application_icon=APP_ID,
             version=VERSION,
-            license_type=__import__("gi").repository.Gtk.License.GPL_3_0,
+            developer_name="Couch contributors",
+            license_type=Gtk.License.GPL_3_0,
+            issue_url="https://github.com/anthropics/claude-code/issues",
+            website="https://land.rob/couch",
         )
         about.present(self.props.active_window)
 

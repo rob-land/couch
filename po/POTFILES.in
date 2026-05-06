@@ -3,3 +3,17 @@ data/land.rob.Couch.metainfo.xml.in
 data/ui/window.blp
 data/ui/help-overlay.blp
 src/couch/window.py
+src/couch/main.py
+src/couch/pages/home.py
+src/couch/pages/library.py
+src/couch/pages/search.py
+src/couch/pages/detail.py
+src/couch/pages/playback.py
+src/couch/pages/profile_picker.py
+src/couch/pages/settings.py
+src/couch/pages/setup.py
+src/couch/dialogs/pin_entry.py
+src/couch/dialogs/add_source.py
+src/couch/dialogs/edit_profile.py
+src/couch/dialogs/sign_in.py
+src/couch/widgets/quick_connect.py

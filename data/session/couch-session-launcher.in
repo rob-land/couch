@@ -1,0 +1,30 @@
+#!/bin/sh
+# Couch session launcher — invoked by the display manager when the
+# user picks the "Couch" Wayland session.
+#
+# Strategy: run Couch under `cage`, a minimal Wayland kiosk compositor.
+# Cage owns the display, hides chrome, and exits with the inner
+# process — exactly what a TV streaming box wants.
+#
+# Falls back to gnome-kiosk if `cage` isn't present, then to running
+# Couch directly under whatever compositor the system already has.
+
+set -e
+
+export XDG_CURRENT_DESKTOP=couch
+export GTK_THEME=Adwaita:dark
+export COUCH_KIOSK=1
+
+# Make sure CEC, BT remotes and joystick HIDs are accessible. Most of
+# this is irrelevant on a desktop dev box; harmless when missing.
+[ -e /dev/cec0 ] && export COUCH_CEC=/dev/cec0
+
+if command -v cage >/dev/null 2>&1; then
+    exec cage -- @BINDIR@/couch --kiosk
+fi
+
+if command -v gnome-kiosk >/dev/null 2>&1; then
+    exec gnome-kiosk --wayland --x11 -- @BINDIR@/couch --kiosk
+fi
+
+exec @BINDIR@/couch --kiosk

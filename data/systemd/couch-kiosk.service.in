@@ -1,0 +1,23 @@
+[Unit]
+Description=Couch TV shell (kiosk session)
+After=systemd-user-sessions.service plymouth-quit-wait.service
+Wants=systemd-logind.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+ExecStart=@PKGDATADIR@/couch-session-launcher
+Restart=on-failure
+RestartSec=2
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+PAMName=login
+User=%i
+
+[Install]
+WantedBy=graphical.target

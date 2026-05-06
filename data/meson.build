@@ -54,3 +54,10 @@ endif
 
 # UI templates -> Blueprint -> .ui -> GResource bundle
 subdir('ui')
+
+# Wayland session entry + launcher script for booting straight into
+# Couch from the display manager.
+subdir('session')
+
+# Optional system kiosk service.
+subdir('systemd')

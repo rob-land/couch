@@ -1,0 +1,152 @@
+"""Fan-out content queries across configured sources.
+
+The shell asks the aggregator for "continue watching" / "library" /
+"search" results. The aggregator queries every relevant source in
+parallel, dedupes by canonical id, returns a sorted list. UI consumers
+get progressive callbacks so a slow source doesn't block fast ones.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Awaitable, Callable, Iterable
+
+from . import debug
+from .models import Capability, ContentType, MediaItem
+from .profile import Profile, ProfileManager
+from .providers import MediaProvider, ProviderError
+from .source_manager import SourceManager
+
+
+PartialCallback = Callable[[str, list[MediaItem]], None]
+DoneCallback = Callable[[list[MediaItem]], None]
+ErrorCallback = Callable[[str, BaseException], None]
+
+
+def _dedup(items: Iterable[MediaItem]) -> list[MediaItem]:
+    seen: dict[str, MediaItem] = {}
+    for it in items:
+        key = it.dedup_key
+        cur = seen.get(key)
+        if cur is None:
+            seen[key] = it
+            continue
+        # Prefer the one with progress data when deduping.
+        if (it.progress_seconds or 0) > (cur.progress_seconds or 0):
+            seen[key] = it
+    return list(seen.values())
+
+
+class ContentAggregator:
+    """Queries multiple providers in parallel.
+
+    Async-only — UI callers schedule via ``async_loop.run_async``.
+    """
+
+    def __init__(self,
+                 sources: SourceManager,
+                 profiles: ProfileManager) -> None:
+        self.sources = sources
+        self.profiles = profiles
+
+    # ------------------------------------------------------------------
+    # filters
+    # ------------------------------------------------------------------
+
+    def _eligible(self, profile: Profile, capability: Capability,
+                  ) -> list[tuple[str, MediaProvider, dict[str, Any] | None]]:
+        out: list[tuple[str, MediaProvider, dict[str, Any] | None]] = []
+        allowed = profile.allowed_sources
+        for cfg, prov in self.sources.providers_for():
+            if allowed is not None and cfg.id not in allowed:
+                continue
+            if capability not in prov.get_capabilities():
+                continue
+            creds = self.profiles.credentials_for(profile.id, cfg.id)
+            out.append((cfg.id, prov, creds))
+        return out
+
+    def _apply_kid_filter(self, profile: Profile,
+                          items: list[MediaItem]) -> list[MediaItem]:
+        if not profile.is_kid:
+            return items
+        cap = profile.max_content_rating
+        if cap is None:
+            return items
+        from .models import rating_at_or_below
+        out: list[MediaItem] = []
+        for it in items:
+            if it.canonical_id and it.canonical_id in profile.allowed_titles:
+                out.append(it)
+                continue
+            if it.canonical_id and it.canonical_id in profile.blocked_titles:
+                continue
+            if rating_at_or_below(it.rating, cap):
+                out.append(it)
+        return out
+
+    # ------------------------------------------------------------------
+    # query primitives
+    # ------------------------------------------------------------------
+
+    async def _gather(
+        self,
+        profile: Profile,
+        capability: Capability,
+        per_source: Callable[[MediaProvider, dict[str, Any] | None],
+                             Awaitable[list[MediaItem]]],
+    ) -> list[MediaItem]:
+        targets = self._eligible(profile, capability)
+        if not targets:
+            return []
+
+        async def _safe(sid: str, prov: MediaProvider,
+                        creds: dict[str, Any] | None) -> list[MediaItem]:
+            try:
+                return await per_source(prov, creds)
+            except ProviderError as exc:
+                debug.exception(f"{sid} query failed", exc)
+                return []
+            except Exception as exc:  # pragma: no cover
+                debug.exception(f"{sid} query crashed", exc)
+                return []
+
+        results = await asyncio.gather(
+            *(_safe(sid, prov, creds) for sid, prov, creds in targets)
+        )
+        merged: list[MediaItem] = []
+        for batch in results:
+            merged.extend(batch)
+        return self._apply_kid_filter(profile, _dedup(merged))
+
+    # ------------------------------------------------------------------
+    # public queries
+    # ------------------------------------------------------------------
+
+    async def continue_watching(self, profile: Profile,
+                                limit: int = 12) -> list[MediaItem]:
+        items = await self._gather(
+            profile, Capability.RESUME,
+            lambda p, c: p.get_continue_watching(c, limit=limit),
+        )
+        items.sort(key=lambda it: it.progress_seconds or 0, reverse=True)
+        return items[:limit]
+
+    async def list_library(self, profile: Profile, content_type: ContentType,
+                           limit: int = 60) -> list[MediaItem]:
+        cap = {
+            ContentType.MOVIE: Capability.MOVIES,
+            ContentType.SHOW: Capability.TV,
+            ContentType.MUSIC_ALBUM: Capability.MUSIC,
+            ContentType.MUSIC_ARTIST: Capability.MUSIC,
+        }.get(content_type, Capability.MOVIES)
+        return await self._gather(
+            profile, cap,
+            lambda p, c: p.list_library(content_type, c, limit=limit),
+        )
+
+    async def search(self, profile: Profile, query: str) -> list[MediaItem]:
+        return await self._gather(
+            profile, Capability.SEARCH,
+            lambda p, c: p.search(query, c),
+        )

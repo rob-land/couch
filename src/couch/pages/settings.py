@@ -1,0 +1,197 @@
+"""Settings page — profiles + sources management.
+
+When invoked with an active profile we show per-source sign-in state
+for that profile and offer a "Sign in" / "Sign out" affordance. With
+no active profile (e.g. opened from the profile picker's "Manage"
+button) we just list the source rows for housekeeping.
+"""
+
+from __future__ import annotations
+
+from gi.repository import Adw, GObject, Gtk
+
+from ..profile import Profile, ProfileManager
+from ..providers import REGISTRY
+from ..source_manager import SourceManager
+
+
+class SettingsPage(Adw.NavigationPage):
+    __gtype_name__ = "CouchSettingsPage"
+
+    __gsignals__ = {
+        "add-source-requested":
+            (GObject.SignalFlags.RUN_FIRST, None, (str,)),
+        "edit-profile-requested":
+            (GObject.SignalFlags.RUN_FIRST, None, (object,)),
+        "create-profile-requested":
+            (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "sign-in-requested":
+            (GObject.SignalFlags.RUN_FIRST, None, (str,)),
+    }
+
+    def __init__(self, sources: SourceManager,
+                 profiles: ProfileManager,
+                 active_profile: Profile | None = None) -> None:
+        super().__init__(title="Settings")
+        self._sources = sources
+        self._profiles = profiles
+        self._active = active_profile
+
+        # Rows we own per group, so we can remove them cleanly on refresh.
+        self._profile_rows: list[Gtk.Widget] = []
+        self._source_rows: list[Gtk.Widget] = []
+
+        toolbar = Adw.ToolbarView()
+        self.set_child(toolbar)
+        toolbar.add_top_bar(Adw.HeaderBar())
+
+        self._page = Adw.PreferencesPage()
+        toolbar.set_content(self._page)
+
+        self._profiles_group = Adw.PreferencesGroup(title="Profiles")
+        self._page.add(self._profiles_group)
+
+        title = "Sources"
+        if active_profile is not None:
+            title = f"Sources for {active_profile.name}"
+        self._sources_group = Adw.PreferencesGroup(title=title)
+        self._page.add(self._sources_group)
+
+        about_group = Adw.PreferencesGroup(title="About")
+        self._page.add(about_group)
+        about_group.add(Adw.ActionRow(
+            title="Couch",
+            subtitle="Open source 10-foot TV streaming shell",
+        ))
+
+        sources.connect("sources-changed", lambda *_: self._refresh_sources())
+        profiles.connect("profiles-changed", lambda *_: self._refresh_profiles())
+        self._refresh_sources()
+        self._refresh_profiles()
+
+    # ------------------------------------------------------------------
+    # profiles
+    # ------------------------------------------------------------------
+
+    def _refresh_profiles(self) -> None:
+        for row in self._profile_rows:
+            self._profiles_group.remove(row)
+        self._profile_rows.clear()
+
+        for prof in self._profiles.all_profiles():
+            row = Adw.ActionRow()
+            row.set_title(prof.name)
+            sub = []
+            if prof.is_kid:
+                sub.append("Kid")
+                if prof.max_content_rating:
+                    sub.append(f"≤ {prof.max_content_rating.value}")
+            if prof.is_protected:
+                sub.append("PIN-protected")
+            if sub:
+                row.set_subtitle(" · ".join(sub))
+            edit = Gtk.Button(label="Edit")
+            edit.add_css_class("flat")
+            edit.set_valign(Gtk.Align.CENTER)
+            edit.connect("clicked",
+                         lambda _b, p=prof:
+                             self.emit("edit-profile-requested", p))
+            row.add_suffix(edit)
+            self._profiles_group.add(row)
+            self._profile_rows.append(row)
+
+        add_row = Adw.ActionRow(title="Add Profile",
+                                subtitle="Create another household member")
+        add_btn = Gtk.Button(icon_name="list-add-symbolic")
+        add_btn.add_css_class("flat")
+        add_btn.set_valign(Gtk.Align.CENTER)
+        add_btn.connect("clicked",
+                        lambda *_: self.emit("create-profile-requested"))
+        add_row.add_suffix(add_btn)
+        add_row.set_activatable_widget(add_btn)
+        self._profiles_group.add(add_row)
+        self._profile_rows.append(add_row)
+
+    # ------------------------------------------------------------------
+    # sources
+    # ------------------------------------------------------------------
+
+    def _refresh_sources(self) -> None:
+        for row in self._source_rows:
+            self._sources_group.remove(row)
+        self._source_rows.clear()
+
+        for cfg in self._sources.configs():
+            row = Adw.ActionRow()
+            row.set_title(cfg.display_name)
+
+            sub_parts = [cfg.provider.title()]
+            url = cfg.config.get("server_url")
+            if url:
+                sub_parts.append(url)
+            if self._active is not None:
+                creds = self._profiles.credentials_for(
+                    self._active.id, cfg.id)
+                if creds and creds.get("access_token"):
+                    sub_parts.append(
+                        f"Signed in as {creds.get('username', '?')}")
+                else:
+                    sub_parts.append("Not signed in")
+            row.set_subtitle(" · ".join(sub_parts))
+
+            # Sign-in button when an active profile is missing creds.
+            if self._active is not None:
+                creds = self._profiles.credentials_for(
+                    self._active.id, cfg.id) or {}
+                if not creds.get("access_token"):
+                    sign_in = Gtk.Button(label="Sign in")
+                    sign_in.add_css_class("suggested-action")
+                    sign_in.set_valign(Gtk.Align.CENTER)
+                    sign_in.connect(
+                        "clicked",
+                        lambda _b, sid=cfg.id:
+                            self.emit("sign-in-requested", sid))
+                    row.add_suffix(sign_in)
+                else:
+                    sign_out = Gtk.Button(label="Sign out")
+                    sign_out.add_css_class("flat")
+                    sign_out.set_valign(Gtk.Align.CENTER)
+                    sign_out.connect(
+                        "clicked",
+                        lambda _b, sid=cfg.id: self._sign_out(sid))
+                    row.add_suffix(sign_out)
+
+            switch = Gtk.Switch()
+            switch.set_valign(Gtk.Align.CENTER)
+            switch.set_active(cfg.enabled)
+            switch.connect(
+                "state-set",
+                lambda _s, state, sid=cfg.id: (
+                    self._sources.update_source(sid, enabled=state),
+                    False)[1],
+            )
+            row.add_suffix(switch)
+            self._sources_group.add(row)
+            self._source_rows.append(row)
+
+        for provider_id, provider_cls in REGISTRY.items():
+            row = Adw.ActionRow(
+                title=f"Add {provider_cls.display_name}",
+                subtitle="New source instance",
+            )
+            btn = Gtk.Button(icon_name="list-add-symbolic")
+            btn.add_css_class("flat")
+            btn.set_valign(Gtk.Align.CENTER)
+            btn.connect("clicked",
+                        lambda _b, pid=provider_id:
+                            self.emit("add-source-requested", pid))
+            row.add_suffix(btn)
+            row.set_activatable_widget(btn)
+            self._sources_group.add(row)
+            self._source_rows.append(row)
+
+    def _sign_out(self, source_id: str) -> None:
+        if self._active is None:
+            return
+        self._profiles.clear_credentials(self._active.id, source_id)
+        self._refresh_sources()

@@ -21,6 +21,62 @@ python.install_sources(
     '__main__.py',
     'main.py',
     'window.py',
+    'aggregator.py',
+    'async_loop.py',
+    'db.py',
+    'debug.py',
+    'input.py',
+    'models.py',
+    'paths.py',
+    'profile.py',
+    'source_manager.py',
   ),
   subdir: meson.project_name(),
+)
+
+python.install_sources(
+  files(
+    'providers/__init__.py',
+    'providers/base.py',
+    'providers/jellyfin.py',
+  ),
+  subdir: meson.project_name() / 'providers',
+)
+
+python.install_sources(
+  files(
+    'widgets/__init__.py',
+    'widgets/image_loader.py',
+    'widgets/profile_avatar.py',
+    'widgets/quick_connect.py',
+    'widgets/rail.py',
+    'widgets/tile.py',
+  ),
+  subdir: meson.project_name() / 'widgets',
+)
+
+python.install_sources(
+  files(
+    'pages/__init__.py',
+    'pages/detail.py',
+    'pages/home.py',
+    'pages/library.py',
+    'pages/playback.py',
+    'pages/profile_picker.py',
+    'pages/search.py',
+    'pages/settings.py',
+    'pages/setup.py',
+  ),
+  subdir: meson.project_name() / 'pages',
+)
+
+python.install_sources(
+  files(
+    'dialogs/__init__.py',
+    'dialogs/add_source.py',
+    'dialogs/edit_profile.py',
+    'dialogs/pin_entry.py',
+    'dialogs/sign_in.py',
+  ),
+  subdir: meson.project_name() / 'dialogs',
 )

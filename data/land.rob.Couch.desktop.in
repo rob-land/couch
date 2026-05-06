@@ -1,11 +1,12 @@
 [Desktop Entry]
 Name=Couch
-GenericName=Couch
-Comment=A native GNOME application
+GenericName=TV Streaming Shell
+Comment=Open source 10-foot TV streaming shell
 Exec=couch
 Icon=land.rob.Couch
 Terminal=false
 Type=Application
-Categories=GTK;
+Categories=GTK;AudioVideo;Player;
+Keywords=tv;streaming;jellyfin;media;
 StartupNotify=true
 StartupWMClass=land.rob.Couch

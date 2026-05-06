@@ -1,0 +1,200 @@
+"""Home screen — vertical scroll of horizontal rails.
+
+Top of the stack: Continue Watching. Then library rails per content
+type per source. Bottom: a small Apps row stub for external services
+(populated later).
+
+If the active profile has zero credentials across configured sources,
+we surface an Adw.Banner at the top with a one-click jump into Sign In.
+"""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from gi.repository import Adw, GObject, Gtk
+
+from .. import input as input_
+from ..aggregator import ContentAggregator
+from ..models import ContentType, MediaItem
+from ..profile import Profile, ProfileManager
+from ..source_manager import SourceManager
+from ..widgets.rail import CouchRail
+
+
+class HomePage(Adw.NavigationPage):
+    __gtype_name__ = "CouchHomePage"
+
+    __gsignals__ = {
+        "item-activated":   (GObject.SignalFlags.RUN_FIRST, None, (object,)),
+        "search-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "library-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "switch-profile-requested":
+            (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "settings-requested":
+            (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "sign-in-requested":
+            (GObject.SignalFlags.RUN_FIRST, None, (str,)),
+    }
+
+    def __init__(self, aggregator: ContentAggregator,
+                 sources: SourceManager,
+                 profiles: ProfileManager,
+                 profile: Profile) -> None:
+        super().__init__(title=profile.name or "Home")
+        self._agg = aggregator
+        self._sources = sources
+        self._profiles = profiles
+        self._profile = profile
+
+        toolbar = Adw.ToolbarView()
+        self.set_child(toolbar)
+
+        header = Adw.HeaderBar()
+        header.set_show_end_title_buttons(False)
+        header.set_title_widget(Adw.WindowTitle.new("Couch", profile.name))
+        toolbar.add_top_bar(header)
+
+        search_btn = Gtk.Button(icon_name="system-search-symbolic")
+        search_btn.add_css_class("flat")
+        search_btn.set_tooltip_text("Search")
+        search_btn.connect("clicked",
+                           lambda *_: self.emit("search-requested"))
+        header.pack_start(search_btn)
+
+        library_btn = Gtk.Button(label="Library")
+        library_btn.add_css_class("flat")
+        library_btn.connect("clicked",
+                            lambda *_: self.emit("library-requested"))
+        header.pack_start(library_btn)
+
+        switch_btn = Gtk.Button(icon_name="system-users-symbolic")
+        switch_btn.add_css_class("flat")
+        switch_btn.set_tooltip_text("Switch profile")
+        switch_btn.connect("clicked",
+                           lambda *_: self.emit("switch-profile-requested"))
+        header.pack_end(switch_btn)
+
+        settings_btn = Gtk.Button(icon_name="emblem-system-symbolic")
+        settings_btn.add_css_class("flat")
+        settings_btn.set_tooltip_text("Settings")
+        settings_btn.connect("clicked",
+                             lambda *_: self.emit("settings-requested"))
+        header.pack_end(settings_btn)
+
+        # Banner for sign-in needed; sits between the header and content.
+        self._banner = Adw.Banner()
+        self._banner.set_revealed(False)
+        toolbar.add_top_bar(self._banner)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        toolbar.set_content(scroller)
+
+        self._rails_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                                  spacing=8)
+        self._rails_box.set_margin_top(16)
+        self._rails_box.set_margin_bottom(48)
+        scroller.set_child(self._rails_box)
+
+        self._build_rails()
+        self._refresh_banner()
+
+        # When credentials change (e.g. user signs in from settings),
+        # reload the rails and re-evaluate the banner.
+        profiles.connect("profiles-changed", lambda *_: self._refresh_banner())
+        sources.connect("sources-changed", lambda *_: self._refresh_banner())
+
+        input_.attach(self, self._on_action)
+
+    # ------------------------------------------------------------------
+    # banner
+    # ------------------------------------------------------------------
+
+    def _refresh_banner(self) -> None:
+        configs = self._sources.enabled_configs()
+        if not configs:
+            self._banner.set_revealed(False)
+            return
+        # Find the first source the active profile is NOT signed into.
+        unauth: str | None = None
+        unauth_name: str | None = None
+        any_signed_in = False
+        for cfg in configs:
+            creds = self._profiles.credentials_for(
+                self._profile.id, cfg.id) or {}
+            if creds.get("access_token"):
+                any_signed_in = True
+            elif unauth is None:
+                unauth = cfg.id
+                unauth_name = cfg.display_name
+
+        if any_signed_in or unauth is None:
+            self._banner.set_revealed(False)
+            return
+
+        self._banner.set_title(
+            f"Sign in to {unauth_name} to see content for {self._profile.name}."
+        )
+        self._banner.set_button_label("Sign in")
+        # Reset the existing handler, if any, before reconnecting.
+        try:
+            self._banner.disconnect_by_func(self._on_banner_clicked)
+        except TypeError:
+            pass
+        self._banner_target = unauth
+        self._banner.connect("button-clicked", self._on_banner_clicked)
+        self._banner.set_revealed(True)
+
+    def _on_banner_clicked(self, _banner) -> None:
+        if getattr(self, "_banner_target", None):
+            self.emit("sign-in-requested", self._banner_target)
+
+    def reload_rails(self) -> None:
+        """Re-fetch rail content (e.g. after sign-in)."""
+        for rail in self._rails:
+            rail.reload()
+        self._refresh_banner()
+
+    # ------------------------------------------------------------------
+    # rails
+    # ------------------------------------------------------------------
+
+    def _build_rails(self) -> None:
+        self._rails: list[CouchRail] = []
+
+        cw = CouchRail(
+            "Continue Watching",
+            orientation="backdrop",
+            loader=lambda: self._agg.continue_watching(self._profile),
+        )
+        cw.connect("item-activated", self._forward)
+        self._rails_box.append(cw)
+        self._rails.append(cw)
+
+        for ctype, title in [
+            (ContentType.MOVIE, "Movies"),
+            (ContentType.SHOW, "Shows"),
+            (ContentType.MUSIC_ALBUM, "Music"),
+        ]:
+            rail = CouchRail(
+                title,
+                orientation="poster",
+                loader=lambda t=ctype: self._agg.list_library(
+                    self._profile, t, limit=24,
+                ),
+            )
+            rail.connect("item-activated", self._forward)
+            self._rails_box.append(rail)
+            self._rails.append(rail)
+
+    def _forward(self, _rail, item: MediaItem) -> None:
+        self.emit("item-activated", item)
+
+    def _on_action(self, action: input_.Action) -> bool:
+        if action is input_.Action.SEARCH:
+            self.emit("search-requested")
+            return True
+        if action is input_.Action.HOME:
+            return True
+        return False

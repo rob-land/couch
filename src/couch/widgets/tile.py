@@ -1,0 +1,152 @@
+"""Media tile widget — a poster + title + optional progress bar.
+
+Activated tiles emit ``activated`` carrying the underlying ``MediaItem``
+so the parent page can navigate to a detail page or start playback.
+"""
+
+from __future__ import annotations
+
+from gi.repository import GObject, Gtk
+
+from ..models import ContentType, MediaItem
+from . import image_loader
+
+
+class CouchTile(Gtk.Button):
+    __gtype_name__ = "CouchTile"
+
+    __gsignals__ = {
+        "activated-item": (GObject.SignalFlags.RUN_FIRST, None, (object,)),
+    }
+
+    def __init__(self, item: MediaItem, *,
+                 orientation: str = "poster") -> None:
+        super().__init__()
+        self.item = item
+        self._orientation = orientation
+        self.add_css_class("couch-tile")
+        self.set_has_frame(False)
+        self.set_can_focus(True)
+        self.set_focusable(True)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.set_child(outer)
+
+        # Poster / backdrop with progress overlay.
+        overlay = Gtk.Overlay()
+        outer.append(overlay)
+
+        self._image = Gtk.Picture()
+        self._image.set_can_shrink(True)
+        self._image.set_content_fit(Gtk.ContentFit.COVER)
+        if orientation == "backdrop":
+            self._image.add_css_class("couch-tile-backdrop")
+            self._image.set_size_request(320, 180)
+        else:
+            self._image.add_css_class("couch-tile-poster")
+            self._image.set_size_request(180, 270)
+        overlay.set_child(self._image)
+
+        # Source badge (top-right).
+        if item.provider_id:
+            badge = Gtk.Label(label=self._badge_text())
+            badge.add_css_class("couch-tile-source-badge")
+            badge.set_halign(Gtk.Align.END)
+            badge.set_valign(Gtk.Align.START)
+            overlay.add_overlay(badge)
+
+        # Progress bar (bottom).
+        if item.progress_fraction and 0.01 < item.progress_fraction < 0.99:
+            track = Gtk.Box()
+            track.add_css_class("couch-progress-track")
+            track.set_valign(Gtk.Align.END)
+            fill = Gtk.Box()
+            fill.add_css_class("couch-progress-fill")
+            fill.set_halign(Gtk.Align.START)
+            fill.set_valign(Gtk.Align.END)
+            # GTK4 doesn't expose easy proportional layout; emulate with
+            # a target width once we know our allocation.
+            track.append(fill)
+
+            def _on_alloc(_w, alloc):
+                w = max(0, int(alloc.width * (item.progress_fraction or 0)))
+                fill.set_size_request(w, 4)
+            track.connect("notify::width-request", lambda *_: None)
+
+            def _resize(*_a):
+                width = self.get_allocated_width()
+                if width <= 0:
+                    return False
+                fill.set_size_request(
+                    int(width * (item.progress_fraction or 0)), 4,
+                )
+                return False
+
+            self.connect("map", _resize)
+            self.connect("notify::default-width", _resize)
+            overlay.add_overlay(track)
+
+        # Title + subtitle.
+        title = Gtk.Label(label=item.title, xalign=0.0)
+        title.add_css_class("couch-tile-title")
+        title.set_ellipsize(3)  # PANGO_ELLIPSIZE_END
+        title.set_max_width_chars(20)
+        title.set_lines(2)
+        title.set_wrap(True)
+        outer.append(title)
+
+        subtitle_text = self._subtitle()
+        if subtitle_text:
+            subtitle = Gtk.Label(label=subtitle_text, xalign=0.0)
+            subtitle.add_css_class("couch-tile-subtitle")
+            subtitle.set_ellipsize(3)
+            outer.append(subtitle)
+
+        self.connect("clicked", self._on_clicked)
+
+        url = item.poster_url if orientation == "poster" else (
+            item.backdrop_url or item.poster_url
+        )
+        image_loader.fetch(url, self._on_image)
+
+    def _badge_text(self) -> str:
+        # The source id is "<provider>-<hex>"; show the provider name.
+        name = self.item.provider_id.split("-", 1)[0]
+        return name.title()
+
+    def _subtitle(self) -> str:
+        item = self.item
+        if item.content_type is ContentType.EPISODE and item.year:
+            return f"{item.year}"
+        if item.year:
+            return str(item.year)
+        if item.content_type is ContentType.MUSIC_ALBUM:
+            return "Album"
+        return ""
+
+    def _on_image(self, pixbuf) -> None:
+        if pixbuf is None:
+            return
+        try:
+            from gi.repository import Gdk
+            tex = Gdk.Texture.new_for_pixbuf(pixbuf)
+            self._image.set_paintable(tex)
+        except Exception:
+            self._image.set_pixbuf(pixbuf)
+
+    def _on_clicked(self, *_a) -> None:
+        self.emit("activated-item", self.item)
+
+
+class CouchSkeletonTile(Gtk.Box):
+    """Placeholder shown while a rail is loading."""
+
+    __gtype_name__ = "CouchSkeletonTile"
+
+    def __init__(self, *, orientation: str = "poster") -> None:
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self.add_css_class("couch-skeleton")
+        if orientation == "backdrop":
+            self.set_size_request(320, 180)
+        else:
+            self.set_size_request(180, 270)
