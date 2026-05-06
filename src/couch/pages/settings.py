@@ -148,7 +148,7 @@ class SettingsPage(Adw.NavigationPage):
         self._page.add(about_group)
         about_row = Adw.ActionRow(
             title="Couch",
-            subtitle="Open source 10-foot TV streaming shell",
+            subtitle="Open source 10-foot TV streaming shell · No telemetry",
         )
         about_row.set_activatable(True)
         about_row.add_suffix(Gtk.Image.new_from_icon_name(

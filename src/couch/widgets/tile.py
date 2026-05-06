@@ -130,19 +130,58 @@ class CouchTile(Gtk.Button):
 
     def _subtitle(self) -> str:
         item = self.item
+        # When the item has resume progress, surface a relative
+        # "Watched X ago" instead of the year so the Continue Watching
+        # rail tells the user when they last touched it.
+        rel = self._relative_played()
         if item.content_type is ContentType.EPISODE:
             tag = self._episode_tag()
             ep_title = item.title
+            base: str
             if tag and ep_title and ep_title not in (item.extras.get("series_name") or ""):
-                return f"{tag} · {ep_title}"
-            if tag:
-                return tag
-            return ep_title or ""
+                base = f"{tag} · {ep_title}"
+            elif tag:
+                base = tag
+            else:
+                base = ep_title or ""
+            if rel:
+                return f"{base} · {rel}" if base else rel
+            return base
+        if rel:
+            return rel
         if item.year:
             return str(item.year)
         if item.content_type is ContentType.MUSIC_ALBUM:
             return "Album"
         return ""
+
+    def _relative_played(self) -> str:
+        last_played = self.item.extras.get("last_played")
+        if not last_played or not self.item.progress_fraction:
+            return ""
+        from datetime import datetime, timezone
+        try:
+            # Jellyfin returns ISO 8601 with trailing Z.
+            ts = datetime.fromisoformat(str(last_played).replace("Z", "+00:00"))
+        except Exception:
+            return ""
+        now = datetime.now(timezone.utc)
+        delta = now - ts
+        secs = delta.total_seconds()
+        if secs < 60:
+            return "just now"
+        if secs < 3600:
+            return f"{int(secs // 60)}m ago"
+        if secs < 86400:
+            return f"{int(secs // 3600)}h ago"
+        days = int(secs // 86400)
+        if days == 1:
+            return "yesterday"
+        if days < 30:
+            return f"{days}d ago"
+        if days < 365:
+            return f"{days // 30}mo ago"
+        return f"{days // 365}y ago"
 
     def _episode_tag(self) -> str:
         item = self.item
