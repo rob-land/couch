@@ -398,6 +398,14 @@ window.couch headerbar {
   font-size: 14pt;
 }
 
+.couch-skip-intro {
+  font-size: 16pt;
+  font-weight: 600;
+  padding: 12px 24px;
+  border-radius: 999px;
+  box-shadow: 0 6px 20px alpha(black, 0.5);
+}
+
 .couch-osd-skip {
   font-weight: 700;
   font-size: 14pt;

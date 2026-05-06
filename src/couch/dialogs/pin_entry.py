@@ -89,6 +89,8 @@ class PinEntryDialog(Adw.Dialog):
     # ------------------------------------------------------------------
 
     def _press_digit(self, digit: str) -> None:
+        if self._profiles.cooldown_remaining(self._profile.id) > 0:
+            return
         if len(self._pin) >= 4:
             return
         self._pin.append(digit)
@@ -97,6 +99,8 @@ class PinEntryDialog(Adw.Dialog):
             self._submit()
 
     def _backspace(self) -> None:
+        if self._profiles.cooldown_remaining(self._profile.id) > 0:
+            return
         if self._pin:
             self._pin.pop()
             self._refresh_dots()

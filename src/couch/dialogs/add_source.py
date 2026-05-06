@@ -10,6 +10,7 @@ from __future__ import annotations
 from gi.repository import Adw, GObject, Gtk
 
 from .. import async_loop
+from ..discovery import DiscoveredServer, JellyfinDiscovery
 from ..models import AuthStatus, SourceConfig
 from ..profile import Profile, ProfileManager
 from ..providers import REGISTRY
@@ -110,6 +111,17 @@ class AddSourceDialog(Adw.Dialog):
         self._url_row = Adw.EntryRow(title="Server URL (https://…)")
         group.add(self._url_row)
 
+        # Discovered servers via mDNS appear here as one-tap pills so
+        # the user doesn't have to type the URL.
+        self._discovery_group = Adw.PreferencesGroup(
+            title="Found on this network",
+        )
+        self._discovery_group.set_visible(False)
+        page.add(self._discovery_group)
+        self._discovery_rows: list[Adw.ActionRow] = []
+        self._discovery = JellyfinDiscovery(self._on_server_found)
+        self._discovery.start()
+
         self._server_status = Gtk.Label(label="")
         self._server_status.set_wrap(True)
         self._server_status.set_halign(Gtk.Align.CENTER)
@@ -132,6 +144,20 @@ class AddSourceDialog(Adw.Dialog):
         actions.append(self._next_btn)
 
         return outer
+
+    def _on_server_found(self, server: DiscoveredServer) -> None:
+        # mDNS callbacks land here on the GLib loop. Render a pill row
+        # the user can tap to fill the URL field.
+        row = Adw.ActionRow(title=server.name, subtitle=server.url)
+        row.set_activatable(True)
+        row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+        row.connect(
+            "activated",
+            lambda *_: self._url_row.set_text(server.url),
+        )
+        self._discovery_group.add(row)
+        self._discovery_rows.append(row)
+        self._discovery_group.set_visible(True)
 
     def _on_continue(self) -> None:
         name = self._name_row.get_text().strip() or "Jellyfin"
@@ -302,6 +328,9 @@ class AddSourceDialog(Adw.Dialog):
         self.close()
 
     def _on_closed(self, *_a) -> None:
+        if getattr(self, "_discovery", None) is not None:
+            self._discovery.stop()
+            self._discovery = None
         if self._provider is not None:
             provider = self._provider
             self._provider = None

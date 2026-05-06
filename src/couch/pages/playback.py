@@ -92,6 +92,22 @@ class PlaybackPage(Adw.NavigationPage):
         self._osd = self._build_osd()
         overlay.add_overlay(self._osd)
 
+        # Skip Intro button — auto-shown only while the playhead is
+        # inside a chapter that smells like an intro.
+        self._skip_intro_btn = Gtk.Button(label="Skip Intro")
+        self._skip_intro_btn.add_css_class("couch-skip-intro")
+        self._skip_intro_btn.add_css_class("suggested-action")
+        self._skip_intro_btn.add_css_class("pill")
+        self._skip_intro_btn.set_halign(Gtk.Align.END)
+        self._skip_intro_btn.set_valign(Gtk.Align.END)
+        self._skip_intro_btn.set_margin_end(48)
+        self._skip_intro_btn.set_margin_bottom(180)
+        self._skip_intro_btn.set_visible(False)
+        self._skip_intro_btn.connect("clicked",
+                                     lambda *_: self._do_skip_intro())
+        overlay.add_overlay(self._skip_intro_btn)
+        self._skip_intro_target: float | None = None
+
         # Top-right clock + ends-at label that appears when the OSD
         # is visible. Useful at night to know "should I keep going?"
         self._clock = Gtk.Label()
@@ -431,11 +447,53 @@ class PlaybackPage(Adw.NavigationPage):
             return
         self._position = float(value)
         GLib.idle_add(self._update_position)
+        GLib.idle_add(self._update_skip_intro)
         # First playback time event reliably means mpv is rolling,
         # which is more dependable than video-out-params on software
         # VOs that may not populate that struct.
         if self._loading.get_visible():
             GLib.idle_add(self._hide_loading)
+
+    _INTRO_NAMES = ("intro", "opening", "theme", "openin", "previously on")
+
+    def _update_skip_intro(self) -> bool:
+        if not self._item.chapters:
+            return False
+        # Find the chapter the playhead is currently in.
+        current_idx = -1
+        for i, ch in enumerate(self._item.chapters):
+            if ch["start_seconds"] <= self._position:
+                current_idx = i
+            else:
+                break
+        if current_idx < 0:
+            self._skip_intro_btn.set_visible(False)
+            return False
+        ch = self._item.chapters[current_idx]
+        name = (ch.get("name") or "").lower()
+        is_intro = any(tag in name for tag in self._INTRO_NAMES)
+        if not is_intro:
+            self._skip_intro_btn.set_visible(False)
+            return False
+        # Need a next chapter to seek to; otherwise the button has
+        # nothing to do.
+        if current_idx + 1 >= len(self._item.chapters):
+            self._skip_intro_btn.set_visible(False)
+            return False
+        self._skip_intro_target = float(
+            self._item.chapters[current_idx + 1]["start_seconds"],
+        )
+        self._skip_intro_btn.set_visible(True)
+        return False
+
+    def _do_skip_intro(self) -> None:
+        if self._mpv is None or self._skip_intro_target is None:
+            return
+        try:
+            self._mpv.seek(self._skip_intro_target, "absolute")
+        except Exception as exc:
+            debug.exception("skip-intro seek failed", exc)
+        self._skip_intro_btn.set_visible(False)
 
     def _on_duration(self, _name, value) -> None:
         if value is None:

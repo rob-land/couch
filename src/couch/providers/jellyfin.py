@@ -56,7 +56,7 @@ _TYPE_MAP = {
 _INCLUDE_FIELDS = (
     "PrimaryImageAspectRatio,Overview,UserData,RunTimeTicks,"
     "ProductionYear,OfficialRating,ProviderIds,SeriesId,"
-    "ParentIndexNumber,IndexNumber,SeriesName,Genres,People"
+    "ParentIndexNumber,IndexNumber,SeriesName,Genres,People,Chapters"
 )
 
 _LIBRARY_TYPE_FILTER = {
@@ -417,6 +417,15 @@ class JellyfinProvider(MediaProvider):
             progress_seconds=progress,
             progress_fraction=(played_pct / 100.0) if played_pct else None,
             genres=list(jf.get("Genres") or []),
+            chapters=[
+                {
+                    "name": c.get("Name") or "",
+                    "start_seconds": _ticks_to_seconds(
+                        c.get("StartPositionTicks") or 0,
+                    ) or 0.0,
+                }
+                for c in (jf.get("Chapters") or [])
+            ],
             extras=extras,
         )
 

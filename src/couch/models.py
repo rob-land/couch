@@ -115,6 +115,9 @@ class MediaItem:
     progress_fraction: float | None = None
     # Genre / tag list for badging on detail / discovery rails.
     genres: list[str] = field(default_factory=list)
+    # Chapter list for skip-intro and chapter-skip navigation. Each
+    # entry is {"name": str, "start_seconds": float}. Optional.
+    chapters: list[dict[str, Any]] = field(default_factory=list)
     # Provider-specific extra data passed back when the user picks the item.
     extras: dict[str, Any] = field(default_factory=dict)
 
