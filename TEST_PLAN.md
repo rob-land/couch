@@ -208,6 +208,13 @@ care about.
 - [ ] The hero backdrop on detail pages is softly blurred so the
       poster + content reads as the foreground.
 
+### Library + search polish
+
+- [ ] Opening Library focuses the first tile once items load —
+      D-pad navigation works without a tab.
+- [ ] Search shows an Adw.Spinner with "Searching…" label while
+      the query is in flight.
+
 
 
 - Diagonal-tear / shutter scanline artifact during playback on
