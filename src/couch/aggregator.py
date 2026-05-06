@@ -172,6 +172,40 @@ class ContentAggregator:
         )
         return items[:limit]
 
+    async def trakt_recommendations(self, profile: Profile,
+                                    limit: int = 24) -> list[MediaItem]:
+        """Trakt-personalized recs for ``profile``.
+
+        Same shape as trending() — provider_id="" and tap should
+        resolve to a local match before navigating.
+        """
+        from . import metadata, trakt
+        hits = await trakt.recommendations(profile.id, limit=limit)
+        out: list[MediaItem] = []
+        for hit in hits:
+            ids = hit.get("ids") or {}
+            tmdb_id = ids.get("tmdb")
+            title = hit.get("title") or ""
+            if not title:
+                continue
+            kind = hit.get("kind", "movie")
+            canonical = f"tmdb:{tmdb_id}" if tmdb_id else None
+            out.append(MediaItem(
+                provider_id="",
+                provider_item_id=str(tmdb_id or ids.get("imdb") or title),
+                title=title,
+                content_type=(ContentType.SHOW if kind == "show"
+                              else ContentType.MOVIE),
+                description=hit.get("overview") or "",
+                year=hit.get("year"),
+                canonical_id=canonical,
+                extras={"trakt_recommendation": True,
+                         "imdb_id": ids.get("imdb")},
+            ))
+        # Posters aren't in Trakt's reply; defer image fetch to
+        # detail-page enrichment when the user opens one.
+        return out
+
     async def trending(self, profile: Profile,
                        limit: int = 24) -> list[MediaItem]:
         """TMDB-powered Trending rail.

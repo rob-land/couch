@@ -233,3 +233,46 @@ async def scrobble_pause(profile_id: str, item,
 async def scrobble_stop(profile_id: str, item,
                         progress_percent: float) -> None:
     await _scrobble(profile_id, "stop", item, progress_percent)
+
+
+# ----------------------------------------------------------------------
+# Recommendations (uses authenticated user history)
+# ----------------------------------------------------------------------
+
+
+async def recommendations(profile_id: str,
+                          limit: int = 24) -> list[dict[str, Any]]:
+    """Personalized Trakt recs for ``profile_id``.
+
+    Returns a mixed list of movies + shows in Trakt's wire format
+    (each with title, year, ids dict). Empty when no token configured
+    for the profile.
+    """
+    if not is_configured():
+        return []
+    token = stored_token(profile_id)
+    if not token or not token.get("access_token"):
+        return []
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token['access_token']}",
+        "trakt-api-version": "2",
+        "trakt-api-key": metadata.trakt_client_id() or "",
+    }
+    out: list[dict[str, Any]] = []
+    async with httpx.AsyncClient(base_url=_API, timeout=10.0,
+                                  headers=headers) as c:
+        for path, kind in (
+            ("/recommendations/movies", "movie"),
+            ("/recommendations/shows", "show"),
+        ):
+            try:
+                r = await c.get(path, params={"limit": limit // 2 or 1})
+                if r.status_code != 200:
+                    continue
+                for hit in (r.json() or [])[: limit // 2 or 1]:
+                    hit["kind"] = kind
+                    out.append(hit)
+            except httpx.HTTPError as exc:
+                debug.exception(f"trakt {path} failed", exc)
+    return out[:limit]

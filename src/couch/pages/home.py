@@ -308,6 +308,19 @@ class HomePage(Adw.NavigationPage):
         self._rails_box.append(trending)
         self._rails.append(trending)
 
+        # Trakt-personalized recommendations. Hidden until the active
+        # profile connects Trakt.
+        suggested = CouchRail(
+            "Suggested for You",
+            orientation="poster",
+            loader=lambda: self._agg.trakt_recommendations(
+                self._profile, limit=24,
+            ),
+        )
+        suggested.connect("item-activated", self._on_trending_activated)
+        self._rails_box.append(suggested)
+        self._rails.append(suggested)
+
         for ctype, title in [
             (ContentType.MOVIE, "Movies"),
             (ContentType.SHOW, "Shows"),
