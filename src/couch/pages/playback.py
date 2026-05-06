@@ -455,6 +455,7 @@ class PlaybackPage(Adw.NavigationPage):
             GLib.idle_add(self._hide_loading)
 
     _INTRO_NAMES = ("intro", "opening", "theme", "openin", "previously on")
+    _CREDIT_NAMES = ("credit", "end", "outro", "closing")
 
     def _update_skip_intro(self) -> bool:
         if not self._item.chapters:
@@ -472,28 +473,37 @@ class PlaybackPage(Adw.NavigationPage):
         ch = self._item.chapters[current_idx]
         name = (ch.get("name") or "").lower()
         is_intro = any(tag in name for tag in self._INTRO_NAMES)
-        if not is_intro:
-            self._skip_intro_btn.set_visible(False)
+        is_credit = any(tag in name for tag in self._CREDIT_NAMES)
+        if is_intro and current_idx + 1 < len(self._item.chapters):
+            self._skip_intro_target = float(
+                self._item.chapters[current_idx + 1]["start_seconds"],
+            )
+            self._skip_intro_btn.set_label("Skip Intro")
+            self._skip_intro_btn.set_visible(True)
             return False
-        # Need a next chapter to seek to; otherwise the button has
-        # nothing to do.
-        if current_idx + 1 >= len(self._item.chapters):
-            self._skip_intro_btn.set_visible(False)
+        if is_credit:
+            # End credits — let the user jump to the auto-play-next
+            # flow early without waiting for actual EOF.
+            self._skip_intro_target = None
+            self._skip_intro_btn.set_label("Up Next")
+            self._skip_intro_btn.set_visible(True)
             return False
-        self._skip_intro_target = float(
-            self._item.chapters[current_idx + 1]["start_seconds"],
-        )
-        self._skip_intro_btn.set_visible(True)
+        self._skip_intro_btn.set_visible(False)
         return False
 
     def _do_skip_intro(self) -> None:
-        if self._mpv is None or self._skip_intro_target is None:
+        if self._mpv is None:
             return
-        try:
-            self._mpv.seek(self._skip_intro_target, "absolute")
-        except Exception as exc:
-            debug.exception("skip-intro seek failed", exc)
+        if self._skip_intro_target is not None:
+            try:
+                self._mpv.seek(self._skip_intro_target, "absolute")
+            except Exception as exc:
+                debug.exception("skip-intro seek failed", exc)
+            self._skip_intro_btn.set_visible(False)
+            return
+        # Up-Next path: trigger the same flow as natural EOF.
         self._skip_intro_btn.set_visible(False)
+        self._handle_eof()
 
     def _on_duration(self, _name, value) -> None:
         if value is None:

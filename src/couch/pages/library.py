@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from gi.repository import Adw, GObject, Gtk
 
-from .. import async_loop, input as input_
+from .. import async_loop, db, input as input_
 from ..aggregator import ContentAggregator
 from ..models import ContentType, MediaItem
 from ..profile import Profile
@@ -148,6 +148,18 @@ class LibraryPage(Adw.NavigationPage):
             for _ in range(8):
                 grid.append(CouchSkeletonTile(orientation="poster"))
             self._fetch(ctype)
+
+        # Restore the previously-visited tab so the user lands where
+        # they left off across sessions.
+        last = db.get_setting("library.last_tab")
+        if last:
+            stack.set_visible_child_name(last)
+        stack.connect(
+            "notify::visible-child-name",
+            lambda s, _p: db.set_setting(
+                "library.last_tab", s.get_visible_child_name() or "",
+            ),
+        )
 
         input_.attach(self, self._on_action)
 
