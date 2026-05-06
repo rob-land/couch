@@ -92,6 +92,18 @@ class PlaybackPage(Adw.NavigationPage):
         self._osd = self._build_osd()
         overlay.add_overlay(self._osd)
 
+        # Top-right clock + ends-at label that appears when the OSD
+        # is visible. Useful at night to know "should I keep going?"
+        self._clock = Gtk.Label()
+        self._clock.add_css_class("couch-osd-clock")
+        self._clock.set_halign(Gtk.Align.END)
+        self._clock.set_valign(Gtk.Align.START)
+        self._clock.set_margin_top(24)
+        self._clock.set_margin_end(32)
+        self._clock.set_visible(False)
+        overlay.add_overlay(self._clock)
+        self._clock_timer: int = 0
+
         # Mouse-motion / key-press wakes the OSD.
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", lambda *_: self._show_osd())
@@ -224,6 +236,12 @@ class PlaybackPage(Adw.NavigationPage):
 
     def _show_osd(self) -> None:
         self._osd.set_visible(True)
+        self._clock.set_visible(True)
+        self._refresh_clock()
+        if self._clock_timer == 0:
+            self._clock_timer = GLib.timeout_add_seconds(
+                30, self._refresh_clock,
+            )
         if self._osd_timer:
             GLib.source_remove(self._osd_timer)
         self._osd_timer = GLib.timeout_add(
@@ -232,8 +250,23 @@ class PlaybackPage(Adw.NavigationPage):
 
     def _hide_osd(self) -> bool:
         self._osd.set_visible(False)
+        self._clock.set_visible(False)
         self._osd_timer = 0
+        if self._clock_timer:
+            GLib.source_remove(self._clock_timer)
+            self._clock_timer = 0
         return False
+
+    def _refresh_clock(self) -> bool:
+        from datetime import datetime, timedelta
+        now = datetime.now()
+        text = now.strftime("%-I:%M %p")
+        if self._duration:
+            remaining = max(0.0, self._duration - self._position)
+            ends_at = now + timedelta(seconds=remaining)
+            text = f"{text} · ends {ends_at.strftime('%-I:%M %p')}"
+        self._clock.set_label(text)
+        return True
 
     # ------------------------------------------------------------------
     # mpv lifecycle

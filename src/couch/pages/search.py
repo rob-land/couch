@@ -11,9 +11,17 @@ from gi.repository import Adw, GLib, GObject, Gtk
 
 from .. import async_loop, db, input as input_
 from ..aggregator import ContentAggregator
-from ..models import MediaItem
+from ..models import ContentType, MediaItem
 from ..profile import Profile
 from ..widgets.tile import CouchTile
+
+
+_TYPE_FILTERS: list[tuple[str, set[ContentType] | None]] = [
+    ("All", None),
+    ("Movies", {ContentType.MOVIE}),
+    ("Shows", {ContentType.SHOW, ContentType.EPISODE}),
+    ("Music", {ContentType.MUSIC_ALBUM, ContentType.MUSIC_TRACK}),
+]
 
 
 _MAX_RECENTS = 10
@@ -54,6 +62,21 @@ class SearchPage(Adw.NavigationPage):
             "Search across all your sources…")
         self._entry.connect("search-changed", self._on_changed)
         outer.append(self._entry)
+
+        # Type-filter chip row.
+        self._type_filter: set[ContentType] | None = None
+        self._type_chip_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                                      spacing=8)
+        self._type_chip_row.set_visible(False)
+        self._type_chip_buttons: list[Gtk.ToggleButton] = []
+        for label, types in _TYPE_FILTERS:
+            btn = Gtk.ToggleButton(label=label)
+            btn.add_css_class("pill")
+            btn.set_active(types is None)
+            btn.connect("toggled", self._on_type_chip, types)
+            self._type_chip_row.append(btn)
+            self._type_chip_buttons.append(btn)
+        outer.append(self._type_chip_row)
 
         # Recent-queries chip row, hidden when the entry has text.
         self._recents_box = Gtk.FlowBox()
@@ -136,6 +159,15 @@ class SearchPage(Adw.NavigationPage):
         if items:
             # Only persist queries that produced at least one hit.
             self._record_recent(self._entry.get_text().strip())
+        self._all_results = items
+        self._type_chip_row.set_visible(bool(items))
+        self._render_results()
+
+    def _render_results(self) -> None:
+        items = getattr(self, "_all_results", []) or []
+        if self._type_filter is not None:
+            items = [it for it in items
+                     if it.content_type in self._type_filter]
         if not items:
             self._show_status("No matches.")
             return
@@ -150,6 +182,19 @@ class SearchPage(Adw.NavigationPage):
                          lambda _t, item: self.emit("item-activated", item))
             self._grid.append(tile)
         self._stack.set_visible_child_name("results")
+
+    def _on_type_chip(self, btn: Gtk.ToggleButton,
+                      types: set[ContentType] | None) -> None:
+        if not btn.get_active():
+            # Re-enable on attempt to deselect the active chip.
+            if self._type_filter == types:
+                btn.set_active(True)
+            return
+        for other in self._type_chip_buttons:
+            if other is not btn and other.get_active():
+                other.set_active(False)
+        self._type_filter = types
+        self._render_results()
 
     def _on_action(self, action: input_.Action) -> bool:
         return False

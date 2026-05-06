@@ -320,6 +320,14 @@ window.couch headerbar {
   color: white;
 }
 
+.couch-osd-clock {
+  font-size: 14pt;
+  color: white;
+  background-color: alpha(black, 0.55);
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+
 .couch-osd-volume {
   font-size: 18pt;
   font-weight: 600;

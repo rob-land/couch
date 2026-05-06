@@ -39,7 +39,7 @@ class CouchApplication(Adw.Application):
         self.add_action(about_action)
 
         quit_action = Gio.SimpleAction.new("quit", None)
-        quit_action.connect("activate", lambda *_: self.quit())
+        quit_action.connect("activate", lambda *_: self._confirm_quit())
         self.add_action(quit_action)
         self.set_accels_for_action("app.quit", ["<Control>q"])
         self.set_accels_for_action("win.show-help-overlay",
@@ -97,6 +97,28 @@ class CouchApplication(Adw.Application):
     # ------------------------------------------------------------------
     # about
     # ------------------------------------------------------------------
+
+    def _confirm_quit(self) -> None:
+        win = self.props.active_window
+        if win is None:
+            self.quit()
+            return
+        dlg = Adw.AlertDialog(
+            heading="Quit Couch?",
+            body="Playback will stop.",
+        )
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("quit", "Quit")
+        dlg.set_response_appearance(
+            "quit", Adw.ResponseAppearance.DESTRUCTIVE,
+        )
+        dlg.set_default_response("cancel")
+        dlg.set_close_response("cancel")
+        dlg.connect(
+            "response",
+            lambda _d, r: self.quit() if r == "quit" else None,
+        )
+        dlg.present(win)
 
     def _show_about(self, *_):
         about = Adw.AboutDialog(
