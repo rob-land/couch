@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from gi.repository import Adw, GObject, Gtk
 
-from .. import db
+from .. import db, trakt
 from ..profile import Profile, ProfileManager
 from ..providers import REGISTRY
 from ..source_manager import SourceManager
@@ -265,6 +265,8 @@ class SettingsPage(Adw.NavigationPage):
                     sub.append(f"≤ {prof.max_content_rating.value}")
             if prof.is_protected:
                 sub.append("PIN-protected")
+            if trakt.stored_token(prof.id):
+                sub.append("Trakt ✓")
             if sub:
                 row.set_subtitle(" · ".join(sub))
             edit = Gtk.Button(label="Edit")

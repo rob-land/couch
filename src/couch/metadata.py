@@ -161,6 +161,8 @@ async def enrich(item: "MediaItem") -> dict[str, Any]:  # noqa: F821
     - ``trailer_url``    — YouTube watch URL when a trailer key exists
     - ``tmdb_id``        — string id used for ``similar`` later
     - ``tmdb_kind``      — "movie" or "tv"
+    - ``poster_url``     — fallback poster image URL (when local missing)
+    - ``backdrop_url``   — fallback backdrop image URL (ditto)
     """
     from .models import ContentType
     token = tmdb_token()
@@ -179,6 +181,12 @@ async def enrich(item: "MediaItem") -> dict[str, Any]:  # noqa: F821
                 out["tagline"] = detail["tagline"]
             if detail.get("vote_average"):
                 out["tmdb_rating"] = float(detail["vote_average"])
+            p = poster_url(detail.get("poster_path"))
+            if p:
+                out["poster_url"] = p
+            b = backdrop_url(detail.get("backdrop_path"))
+            if b:
+                out["backdrop_url"] = b
         videos = await client.videos(kind, tmdb_id)
         for v in videos:
             if (v.get("type") == "Trailer"

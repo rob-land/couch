@@ -346,6 +346,12 @@ class DetailPage(Adw.NavigationPage):
             self._trailer_url = url
             self._trailer_btn.set_sensitive(True)
             self._trailer_btn.set_tooltip_text("Open trailer in browser")
+        # Fall back to TMDB images when the local source didn't
+        # provide them.
+        if extras.get("poster_url") and not self._item.poster_url:
+            image_loader.fetch(extras["poster_url"], self._on_poster)
+        if extras.get("backdrop_url") and not self._item.backdrop_url:
+            image_loader.fetch(extras["backdrop_url"], self._on_backdrop)
 
     def _open_trailer(self) -> None:
         if not self._trailer_url:
