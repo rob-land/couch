@@ -21,6 +21,7 @@ from .pages.settings import SettingsPage
 from .pages.setup import SetupPage
 from .profile import Profile, ProfileManager
 from .source_manager import SourceManager
+from .watchlist import WatchlistStore
 
 
 class CouchWindow(Adw.ApplicationWindow):
@@ -37,6 +38,7 @@ class CouchWindow(Adw.ApplicationWindow):
         self.profiles = ProfileManager()
         self.sources = SourceManager()
         self.aggregator = ContentAggregator(self.sources, self.profiles)
+        self.watchlist = WatchlistStore()
 
         # Top-level navigation view holds all pages.
         self.nav = Adw.NavigationView()
@@ -119,7 +121,8 @@ class CouchWindow(Adw.ApplicationWindow):
     # ------------------------------------------------------------------
 
     def _push_home(self, profile: Profile) -> None:
-        home = HomePage(self.aggregator, self.sources, self.profiles, profile)
+        home = HomePage(self.aggregator, self.sources, self.profiles,
+                        self.watchlist, profile)
         home.connect("item-activated", self._on_item_activated)
         home.connect("search-requested",
                      lambda *_: self._push_search(profile))
@@ -148,7 +151,8 @@ class CouchWindow(Adw.ApplicationWindow):
         active = self.profiles.active
         if active is None:
             return
-        page = DetailPage(item, self.sources, self.profiles, active)
+        page = DetailPage(item, self.sources, self.profiles,
+                          self.watchlist, active)
         page.connect("play-requested",
                      lambda _p, it: self._open_playback(it))
         page.connect("item-activated",

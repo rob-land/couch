@@ -30,6 +30,7 @@ python.install_sources(
     'paths.py',
     'profile.py',
     'source_manager.py',
+    'watchlist.py',
   ),
   subdir: meson.project_name(),
 )

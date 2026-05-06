@@ -19,6 +19,7 @@ from ..aggregator import ContentAggregator
 from ..models import ContentType, MediaItem
 from ..profile import Profile, ProfileManager
 from ..source_manager import SourceManager
+from ..watchlist import WatchlistStore
 from ..widgets.rail import CouchRail
 
 
@@ -40,11 +41,13 @@ class HomePage(Adw.NavigationPage):
     def __init__(self, aggregator: ContentAggregator,
                  sources: SourceManager,
                  profiles: ProfileManager,
+                 watchlist: WatchlistStore,
                  profile: Profile) -> None:
         super().__init__(title=profile.name or "Home")
         self._agg = aggregator
         self._sources = sources
         self._profiles = profiles
+        self._watchlist = watchlist
         self._profile = profile
 
         toolbar = Adw.ToolbarView()
@@ -104,6 +107,10 @@ class HomePage(Adw.NavigationPage):
         # reload the rails and re-evaluate the banner.
         profiles.connect("profiles-changed", lambda *_: self._refresh_banner())
         sources.connect("sources-changed", lambda *_: self._refresh_banner())
+        watchlist.connect(
+            "watchlist-changed",
+            lambda _s, pid: self._on_watchlist_changed(pid),
+        )
 
         input_.attach(self, self._on_action)
 
@@ -172,6 +179,18 @@ class HomePage(Adw.NavigationPage):
         self._rails_box.append(cw)
         self._rails.append(cw)
 
+        async def _load_watchlist():
+            return self._watchlist.list(self._profile.id)
+
+        self._watchlist_rail = CouchRail(
+            "Watchlist",
+            orientation="poster",
+            loader=_load_watchlist,
+        )
+        self._watchlist_rail.connect("item-activated", self._forward)
+        self._rails_box.append(self._watchlist_rail)
+        self._rails.append(self._watchlist_rail)
+
         for ctype, title in [
             (ContentType.MOVIE, "Movies"),
             (ContentType.SHOW, "Shows"),
@@ -187,6 +206,10 @@ class HomePage(Adw.NavigationPage):
             rail.connect("item-activated", self._forward)
             self._rails_box.append(rail)
             self._rails.append(rail)
+
+    def _on_watchlist_changed(self, profile_id: str) -> None:
+        if profile_id == self._profile.id:
+            self._watchlist_rail.reload()
 
     def _forward(self, _rail, item: MediaItem) -> None:
         self.emit("item-activated", item)

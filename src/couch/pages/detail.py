@@ -17,6 +17,7 @@ from .. import async_loop, input as input_
 from ..models import ContentType, MediaItem
 from ..source_manager import SourceManager
 from ..profile import Profile, ProfileManager
+from ..watchlist import WatchlistStore
 from ..widgets import image_loader
 from ..widgets.tile import CouchTile
 
@@ -47,11 +48,13 @@ class DetailPage(Adw.NavigationPage):
     def __init__(self, item: MediaItem,
                  sources: SourceManager,
                  profiles: ProfileManager,
+                 watchlist: WatchlistStore,
                  profile: Profile) -> None:
         super().__init__(title=item.title)
         self._item = item
         self._sources = sources
         self._profiles = profiles
+        self._watchlist = watchlist
         self._profile = profile
 
         toolbar = Adw.ToolbarView()
@@ -148,9 +151,12 @@ class DetailPage(Adw.NavigationPage):
         actions.append(play_btn)
         play_btn.grab_focus()
 
-        watchlist_btn = Gtk.Button(label="Watchlist")
-        watchlist_btn.add_css_class("pill")
-        actions.append(watchlist_btn)
+        self._watchlist_btn = Gtk.Button()
+        self._watchlist_btn.add_css_class("pill")
+        self._watchlist_btn.connect("clicked",
+                                    lambda *_: self._toggle_watchlist())
+        actions.append(self._watchlist_btn)
+        self._refresh_watchlist_btn()
 
         # Episode rail (TV shows only).
         if item.content_type is ContentType.SHOW:
@@ -212,6 +218,19 @@ class DetailPage(Adw.NavigationPage):
         )
         self._more_btn.set_label(
             "Less" if self._overview_expanded else "More",
+        )
+
+    def _toggle_watchlist(self) -> None:
+        if self._watchlist.contains(self._profile.id, self._item.key):
+            self._watchlist.remove(self._profile.id, self._item.key)
+        else:
+            self._watchlist.add(self._profile.id, self._item)
+        self._refresh_watchlist_btn()
+
+    def _refresh_watchlist_btn(self) -> None:
+        on_list = self._watchlist.contains(self._profile.id, self._item.key)
+        self._watchlist_btn.set_label(
+            "On Watchlist ✓" if on_list else "Add to Watchlist",
         )
 
     def _play_label(self) -> str:

@@ -94,12 +94,15 @@ CREATE INDEX IF NOT EXISTS watch_state_recent
 
 CREATE TABLE IF NOT EXISTS watchlist (
     profile_id TEXT NOT NULL,
-    canonical_id TEXT NOT NULL,
-    title TEXT NOT NULL,
+    item_key TEXT NOT NULL,            -- "<provider_id>:<provider_item_id>"
+    item_json TEXT NOT NULL,           -- serialized MediaItem
     added_at TEXT NOT NULL DEFAULT (datetime('now')),
-    PRIMARY KEY (profile_id, canonical_id),
+    PRIMARY KEY (profile_id, item_key),
     FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS watchlist_recent
+    ON watchlist(profile_id, added_at DESC);
 
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -132,11 +135,22 @@ def init() -> None:
     with _lock:
         if _conn is None:
             _conn = _connect()
+            _migrate(_conn)
             _conn.executescript(_SCHEMA)
             _conn.execute(
                 "INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)",
                 ("version", _SCHEMA_VERSION),
             )
+
+
+def _migrate(c: sqlite3.Connection) -> None:
+    """Forward-migrate the on-disk schema. Runs before _SCHEMA's CREATE
+    IF NOT EXISTS so a stale table can be dropped first.
+    """
+    # watchlist v0 used (canonical_id, title); v1 stores full item_json.
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(watchlist)")}
+    if cols and "item_json" not in cols:
+        c.execute("DROP TABLE watchlist")
 
 
 def conn() -> sqlite3.Connection:
