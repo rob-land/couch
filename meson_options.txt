@@ -1,0 +1,19 @@
+# Optional API credentials baked at build time. Distribution builds
+# pass these via `meson configure -Dtmdb_token=… -Dtrakt_client_id=…`
+# (or via env vars at run time — see src/couch/metadata.py for the
+# resolution order).
+
+option('tmdb_token',
+  type: 'string',
+  value: '',
+  description: 'TMDB API Read Access Token (Bearer). Embedded at build time.')
+
+option('trakt_client_id',
+  type: 'string',
+  value: '',
+  description: 'Trakt OAuth client ID. Embedded at build time.')
+
+option('trakt_client_secret',
+  type: 'string',
+  value: '',
+  description: 'Trakt OAuth client secret. Embedded at build time.')

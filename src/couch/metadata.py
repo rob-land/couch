@@ -12,21 +12,64 @@ enrichment call is a no-op so the UI degrades gracefully.
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import httpx
 
 from . import db, debug
 
+try:
+    from . import const as _const
+except Exception:  # pragma: no cover — running uninstalled tests
+    _const = None  # type: ignore
+
 
 _TMDB_BASE = "https://api.themoviedb.org/3"
 _TMDB_IMAGE = "https://image.tmdb.org/t/p"
 
 
+def _resolve(setting_key: str, env_key: str,
+             const_attr: str) -> str | None:
+    """Three-tier credential lookup.
+
+    1. Per-install runtime override in the SQLite settings table.
+       Useful for development, key rotation, and testing.
+    2. Environment variable. Convenient for `dev` toolbox launches
+       where you don't want to commit a build-time bake.
+    3. Build-time constant from const.py (set via meson option).
+       This is what distribution builds ship with.
+
+    Empty strings count as unset at every layer.
+    """
+    val = (db.get_setting(setting_key) or "").strip()
+    if val:
+        return val
+    val = (os.environ.get(env_key) or "").strip()
+    if val:
+        return val
+    if _const is not None:
+        val = (getattr(_const, const_attr, "") or "").strip()
+        if val:
+            return val
+    return None
+
+
 def tmdb_token() -> str | None:
-    """Read the API Read Access Token (Bearer). Empty / unset → None."""
-    tok = (db.get_setting("api.tmdb_token") or "").strip()
-    return tok or None
+    return _resolve("api.tmdb_token", "COUCH_TMDB_TOKEN", "TMDB_TOKEN")
+
+
+def trakt_client_id() -> str | None:
+    return _resolve(
+        "api.trakt_client_id", "COUCH_TRAKT_CLIENT_ID", "TRAKT_CLIENT_ID",
+    )
+
+
+def trakt_client_secret() -> str | None:
+    return _resolve(
+        "api.trakt_client_secret", "COUCH_TRAKT_CLIENT_SECRET",
+        "TRAKT_CLIENT_SECRET",
+    )
 
 
 class TMDBClient:

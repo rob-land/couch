@@ -129,11 +129,13 @@ class SettingsPage(Adw.NavigationPage):
         playback_group.add(slang_hint)
 
         integrations_group = Adw.PreferencesGroup(
-            title="Integrations",
+            title="Integrations (advanced override)",
             description=(
                 "Optional API keys for richer metadata and scrobbling. "
-                "Couch works without them; nothing leaves the device "
-                "unless you configure these."
+                "Distribution builds ship with these baked in — leave "
+                "blank to use the bundled values. Set here only to "
+                "override for development or key rotation. Nothing "
+                "leaves the device unless these are configured."
             ),
         )
         self._page.add(integrations_group)

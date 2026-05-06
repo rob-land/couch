@@ -120,6 +120,31 @@ src/couch/
   `@Gtk.Template(resource_path="/land/rob/Couch/ui/<name>.ui")`.
 - `gi.require_version` is declared once in `src/couch/couch.in`;
   sub-modules just `from gi.repository import …`.
+
+## API credentials (TMDB / Trakt)
+
+App-level credentials (the TMDB API Read Access Token and the Trakt
+client ID + secret) identify Couch to the third-party services, not
+the user. They're embedded in distribution builds, not asked of every
+user. Resolution order at runtime (`src/couch/metadata.py`):
+
+1. **Per-install override** in the SQLite settings table
+   (`api.tmdb_token`, `api.trakt_client_id`,
+   `api.trakt_client_secret`). Settable via
+   *Settings → Integrations*. Useful for development, key rotation,
+   or troubleshooting.
+2. **Environment variable** (`COUCH_TMDB_TOKEN`,
+   `COUCH_TRAKT_CLIENT_ID`, `COUCH_TRAKT_CLIENT_SECRET`). Convenient
+   for `dev` toolbox launches without committing a build-time bake.
+3. **Build-time constant** in `const.py` from the meson options
+   `tmdb_token` / `trakt_client_id` / `trakt_client_secret`. This
+   is what distribution builds ship with —
+   `meson configure _build -Dtmdb_token=…` etc.
+
+Empty strings count as unset at every layer. With nothing configured,
+the corresponding integration silently degrades (TMDB enrichment
+becomes a no-op, Trakt scrobbling never happens).
+
 # CLAUDE.md
 
 Project context for Claude across coding sessions. This file is the source of truth for architectural decisions, design principles, and the rationale behind them. Read this before making changes; update it when significant decisions are made or revised.

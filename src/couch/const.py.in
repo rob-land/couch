@@ -5,3 +5,11 @@ APP_NAME   = @APP_NAME@
 VERSION    = @VERSION@
 PKGDATADIR = @PKGDATADIR@
 LOCALEDIR  = @LOCALEDIR@
+
+# Optional API credentials baked at build time. Empty strings unless
+# the build was configured with -Dtmdb_token=… etc. Runtime resolution
+# in src/couch/metadata.py prefers a db override, then env var, then
+# falls back to these.
+TMDB_TOKEN          = @TMDB_TOKEN@
+TRAKT_CLIENT_ID     = @TRAKT_CLIENT_ID@
+TRAKT_CLIENT_SECRET = @TRAKT_CLIENT_SECRET@
