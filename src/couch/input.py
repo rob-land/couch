@@ -10,7 +10,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Callable
 
-from gi.repository import Gdk, Gtk
+from gi.repository import Adw, Gdk, Gtk
 
 
 class Action(str, Enum):
@@ -76,6 +76,11 @@ def attach(widget: Gtk.Widget,
 
     ``handler`` receives the resolved ``Action`` and returns True to
     stop propagation. Unknown keys fall through.
+
+    BACK is special-cased: if ``handler`` doesn't claim it, we walk up
+    to the nearest ``Adw.NavigationView`` and pop. Some Wayland
+    sessions don't deliver Escape to AdwNavigationView's built-in
+    shortcut, so we make the behavior explicit.
     """
     ctrl = Gtk.EventControllerKey()
 
@@ -83,8 +88,25 @@ def attach(widget: Gtk.Widget,
         action = lookup(keyval)
         if action is None:
             return False
-        return handler(action)
+        if handler(action):
+            return True
+        if action is Action.BACK and _pop_nearest_nav(widget):
+            return True
+        return False
 
     ctrl.connect("key-pressed", on_pressed)
     widget.add_controller(ctrl)
     return ctrl
+
+
+def _pop_nearest_nav(widget: Gtk.Widget) -> bool:
+    parent = widget.get_parent()
+    while parent is not None:
+        if isinstance(parent, Adw.NavigationView):
+            # Don't pop the bottom of the stack.
+            if parent.get_previous_page(parent.get_visible_page()) is not None:
+                parent.pop()
+                return True
+            return False
+        parent = parent.get_parent()
+    return False
