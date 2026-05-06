@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from gi.repository import Adw, GObject, Gtk
+from gi.repository import Adw, GLib, GObject, Gtk
 
+from .. import async_loop, trakt
 from ..models import ContentRating
 from ..profile import Profile, ProfileManager
 
@@ -79,6 +80,23 @@ class EditProfileDialog(Adw.Dialog):
         self._pin_row = Adw.PasswordEntryRow(title="PIN (4 digits)")
         group.add(self._pin_row)
 
+        # Trakt connect row — visible only when client creds are
+        # configured AND we're editing an existing profile (need an
+        # id to attach the token to).
+        if profile is not None and trakt.is_configured():
+            self._trakt_row = Adw.ActionRow(
+                title="Trakt",
+                subtitle=self._trakt_subtitle(profile),
+            )
+            self._trakt_btn = Gtk.Button()
+            self._trakt_btn.add_css_class("flat")
+            self._trakt_btn.set_valign(Gtk.Align.CENTER)
+            self._update_trakt_btn(profile)
+            self._trakt_btn.connect(
+                "clicked", lambda *_: self._on_trakt_clicked())
+            self._trakt_row.add_suffix(self._trakt_btn)
+            group.add(self._trakt_row)
+
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
                           spacing=8)
         actions.set_halign(Gtk.Align.CENTER)
@@ -127,6 +145,90 @@ class EditProfileDialog(Adw.Dialog):
             prof = self._profiles.get(self._profile.id)
         self.emit("profile-saved", prof)
         self.close()
+
+    def _trakt_subtitle(self, profile: Profile) -> str:
+        return ("Connected" if trakt.stored_token(profile.id)
+                else "Not connected")
+
+    def _update_trakt_btn(self, profile: Profile) -> None:
+        if trakt.stored_token(profile.id):
+            self._trakt_btn.set_label("Disconnect")
+        else:
+            self._trakt_btn.set_label("Connect")
+
+    def _on_trakt_clicked(self) -> None:
+        assert self._profile is not None
+        if trakt.stored_token(self._profile.id):
+            trakt.clear_token(self._profile.id)
+            self._trakt_row.set_subtitle("Not connected")
+            self._update_trakt_btn(self._profile)
+            return
+        self._open_trakt_pair_dialog()
+
+    def _open_trakt_pair_dialog(self) -> None:
+        dlg = Adw.AlertDialog(heading="Connect Trakt")
+        dlg.set_body("Requesting a code…")
+        dlg.add_response("cancel", "Cancel")
+        dlg.set_default_response("cancel")
+        dlg.set_close_response("cancel")
+
+        # Local mutable state for the polling task.
+        state: dict = {"cancelled": False, "dialog": dlg}
+
+        def _on_response(_d, response):
+            state["cancelled"] = True
+        dlg.connect("response", _on_response)
+        dlg.present(self.get_root())
+
+        async def _go():
+            code = await trakt.request_device_code()
+            return code
+
+        def _on_code(code: dict) -> None:
+            if state["cancelled"]:
+                return
+            url = code.get("verification_url", "")
+            user_code = code.get("user_code", "")
+            dlg.set_body(
+                f"Open {url} on any device and enter:\n\n"
+                f"<b><big>{user_code}</big></b>\n\n"
+                f"This window will update once you've authorized."
+            )
+            # Adw.AlertDialog body is plain by default; mark up via
+            # set_body_use_markup if available (Adw 1.6+).
+            try:
+                dlg.set_body_use_markup(True)
+            except Exception:
+                pass
+
+            async def _poll():
+                return await trakt.poll_for_token(
+                    code["device_code"],
+                    int(code.get("expires_in", 600)),
+                    int(code.get("interval", 5)),
+                )
+
+            def _on_token(token: dict) -> None:
+                if state["cancelled"]:
+                    return
+                trakt.store_token(self._profile.id, token)
+                self._trakt_row.set_subtitle("Connected")
+                self._update_trakt_btn(self._profile)
+                dlg.close()
+
+            def _on_poll_err(exc: BaseException) -> None:
+                if state["cancelled"]:
+                    return
+                dlg.set_body(f"Couldn't connect: {exc}")
+
+            async_loop.run_async(_poll(), on_result=_on_token,
+                                 on_error=_on_poll_err)
+
+        def _on_code_err(exc: BaseException) -> None:
+            dlg.set_body(f"Couldn't request a code: {exc}")
+
+        async_loop.run_async(_go(), on_result=_on_code,
+                             on_error=_on_code_err)
 
     def _remove(self) -> None:
         if self._profile is None:
