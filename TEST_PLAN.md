@@ -310,6 +310,66 @@ care about.
       https://trakt.tv/users/<you>/watching during a session.
 - [ ] Disconnect clears the per-profile token immediately.
 
+## Fifth auto-pilot pass
+
+### Rail focus + scroll
+
+- [ ] Focused tile's outline isn't clipped at top, bottom, or
+      first-tile left edge.
+- [ ] D-pad down to a different rail then back up — the original
+      rail's title scrolls back into view alongside the focused
+      tile (was scrolling off the top before).
+- [ ] FlowBox-based grids in Library and Search show the same
+      outline + scale animation on focus that rails do.
+
+### Trakt connect (FK fix)
+
+- [ ] Settings → Manage Profiles → Edit → Connect Trakt completes
+      the device-code flow without "FOREIGN KEY constraint failed".
+      Tokens land in the new external_credentials table.
+
+### Discovery rails
+
+- [ ] Home shows a "Trending This Week" rail when a TMDB token is
+      configured. Tiles are TMDB-derived (no provider_id).
+- [ ] Tapping a Trending tile searches local sources for the
+      title; opens the local detail page on a match, toasts
+      "<title> isn't in your library yet" otherwise.
+- [ ] Home shows a "Suggested for You" rail when the active
+      profile has a Trakt token. Posters resolve from TMDB on
+      load (cache-aware).
+- [ ] Both rails auto-hide when the corresponding integration
+      isn't configured.
+
+### Detail enrichment + cache
+
+- [ ] Opening a detail page hits TMDB once on first view (when
+      a token is configured); revisits within 24h return cached
+      results without an API call.
+- [ ] Items missing local poster/backdrop fall back to TMDB
+      images.
+
+### Settings
+
+- [ ] Profile rows now also show "Trakt ✓" alongside Kid /
+      PIN-protected when applicable.
+- [ ] Settings → Sources rows have a trash icon that removes the
+      source after confirmation.
+- [ ] Settings → Playback → "Auto-play next episode" switch
+      disables the Up Next overlay when off.
+- [ ] Settings → Integrations now reads "advanced override" and
+      explains that distribution builds ship with the keys baked.
+
+### Continue Watching ordering
+
+- [ ] Items sort by last-played time (newest first) instead of
+      in-item progress position.
+
+### Playback navigation
+
+- [ ] Pressing the Home key during playback exits to the previous
+      screen (same as Back).
+
 
 
 - Diagonal-tear / shutter scanline artifact during playback on
