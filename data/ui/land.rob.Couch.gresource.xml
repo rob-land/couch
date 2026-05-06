@@ -4,5 +4,6 @@
     <file preprocess="xml-stripblanks" alias="ui/window.ui">window.ui</file>
     <file preprocess="xml-stripblanks" alias="ui/help-overlay.ui">help-overlay.ui</file>
     <file alias="css/style.css">style.css</file>
+    <file alias="providers/jellyfin.svg">providers/jellyfin.svg</file>
   </gresource>
 </gresources>

@@ -98,6 +98,13 @@ window.couch headerbar {
   letter-spacing: 0.5px;
 }
 
+.couch-tile-source-logo {
+  background-color: alpha(black, 0.6);
+  border-radius: 999px;
+  padding: 3px;
+  margin: 6px;
+}
+
 /* Continue-watching progress overlay. */
 .couch-progress-track {
   background-color: alpha(white, 0.2);

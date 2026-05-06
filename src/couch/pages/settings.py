@@ -348,6 +348,18 @@ class SettingsPage(Adw.NavigationPage):
                     False)[1],
             )
             row.add_suffix(switch)
+
+            remove_btn = Gtk.Button(icon_name="user-trash-symbolic")
+            remove_btn.add_css_class("flat")
+            remove_btn.set_valign(Gtk.Align.CENTER)
+            remove_btn.set_tooltip_text("Remove this source")
+            remove_btn.connect(
+                "clicked",
+                lambda _b, sid=cfg.id, name=cfg.display_name:
+                    self._confirm_remove_source(sid, name),
+            )
+            row.add_suffix(remove_btn)
+
             self._sources_group.add(row)
             self._source_rows.append(row)
 
@@ -366,6 +378,32 @@ class SettingsPage(Adw.NavigationPage):
             row.set_activatable_widget(btn)
             self._sources_group.add(row)
             self._source_rows.append(row)
+
+    def _confirm_remove_source(self, source_id: str, name: str) -> None:
+        # Removing a source drops the SourceConfig and all per-profile
+        # credentials for it (FK cascade in the schema). Confirm
+        # explicitly because there's no undo.
+        dlg = Adw.AlertDialog(
+            heading=f"Remove {name}?",
+            body=(
+                "Deletes the source from this device, including any "
+                "saved credentials. Content on the server is untouched."
+            ),
+        )
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("remove", "Remove")
+        dlg.set_response_appearance(
+            "remove", Adw.ResponseAppearance.DESTRUCTIVE,
+        )
+        dlg.set_default_response("cancel")
+        dlg.set_close_response("cancel")
+
+        def _on_response(_d, response):
+            if response == "remove":
+                self._sources.remove_source(source_id)
+
+        dlg.connect("response", _on_response)
+        dlg.present(self.get_root())
 
     def _on_color_scheme(self, scheme: str) -> None:
         db.set_setting("appearance.color_scheme", scheme)

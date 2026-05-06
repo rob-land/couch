@@ -19,12 +19,24 @@ style_css = configure_file(
   copy:   true,
 )
 
+# Provider logos (gresource-bundled). Each one has to be copied into
+# the build dir under its expected subpath so gnome.compile_resources
+# can find it via source_dir.
+jellyfin_svg = configure_file(
+  input:  'providers/jellyfin.svg',
+  output: 'jellyfin.svg',
+  copy:   true,
+)
+
 gresource = gnome.compile_resources(
   application_id,
   application_id + '.gresource.xml',
   gresource_bundle: true,
   install: true,
   install_dir: pkgdatadir,
-  dependencies: [blueprints, style_css],
-  source_dir: meson.current_build_dir(),
+  dependencies: [blueprints, style_css, jellyfin_svg],
+  source_dir: [
+    meson.current_build_dir(),
+    meson.current_source_dir(),
+  ],
 )

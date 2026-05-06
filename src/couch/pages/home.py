@@ -74,8 +74,12 @@ class HomePage(Adw.NavigationPage):
                            lambda *_: self.emit("search-requested"))
         action_row.append(search_btn)
 
-        library_btn = Gtk.Button(label="Library")
-        library_btn.add_css_class("flat")
+        library_btn = Gtk.Button()
+        library_btn.set_child(Adw.ButtonContent(
+            label="Library",
+            icon_name="view-grid-symbolic",
+        ))
+        library_btn.add_css_class("pill")
         library_btn.connect("clicked",
                             lambda *_: self.emit("library-requested"))
         action_row.append(library_btn)

@@ -47,10 +47,11 @@ class CouchTile(Gtk.Button):
             self._image.set_size_request(180, 270)
         overlay.set_child(self._image)
 
-        # Source badge (top-right).
+        # Source badge (top-right). Prefer the provider's bundled
+        # logo; fall back to a single-letter pill for unknown
+        # providers so the corner isn't empty.
         if item.provider_id:
-            badge = Gtk.Label(label=self._badge_text())
-            badge.add_css_class("couch-tile-source-badge")
+            badge = self._build_badge()
             badge.set_halign(Gtk.Align.END)
             badge.set_valign(Gtk.Align.START)
             overlay.add_overlay(badge)
@@ -112,15 +113,25 @@ class CouchTile(Gtk.Button):
         )
         image_loader.fetch(url, self._on_image)
 
-    def _badge_text(self) -> str:
-        # Prefer the source's display name (e.g. "Home Jellyfin")
-        # so two instances of the same provider are distinguishable
-        # by initial. Fall back to the provider type id.
-        display = self.item.extras.get("source_display_name")
-        if display:
-            return str(display)[:1].upper()
-        name = self.item.provider_id.split("-", 1)[0]
-        return name[:1].upper() if name else "?"
+    _PROVIDER_LOGOS = {
+        "jellyfin": "/land/rob/Couch/providers/jellyfin.svg",
+    }
+
+    def _build_badge(self) -> Gtk.Widget:
+        provider_type = self.item.provider_id.split("-", 1)[0]
+        logo_path = self._PROVIDER_LOGOS.get(provider_type)
+        if logo_path:
+            try:
+                img = Gtk.Image.new_from_resource(logo_path)
+                img.add_css_class("couch-tile-source-logo")
+                img.set_pixel_size(28)
+                return img
+            except Exception:
+                pass
+        # Fallback: text pill with provider-type initial.
+        label = Gtk.Label(label=(provider_type[:1].upper() or "?"))
+        label.add_css_class("couch-tile-source-badge")
+        return label
 
     def _primary_label(self) -> str:
         item = self.item

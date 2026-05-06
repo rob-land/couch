@@ -42,11 +42,11 @@ class CouchRail(Gtk.Box):
         scroller.add_css_class("couch-rail-scroller")
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
         scroller.set_propagate_natural_height(True)
-        # Add ~24px of vertical padding to the visible area so the
-        # focus outline + scale(1.05) on tiles doesn't get clipped at
-        # the top/bottom by the scroller's bounds.
+        # Generous vertical headroom so the focus outline (4px ring +
+        # 2px offset) plus scale(1.05) on the bottom of focused tiles
+        # never gets clipped by the scroller.
         scroller.set_min_content_height(
-            300 if orientation == "backdrop" else 400
+            340 if orientation == "backdrop" else 460
         )
         self.append(scroller)
 
