@@ -179,6 +179,7 @@ class ContentAggregator:
         Same shape as trending() — provider_id="" and tap should
         resolve to a local match before navigating.
         """
+        import asyncio
         from . import metadata, trakt
         hits = await trakt.recommendations(profile.id, limit=limit)
         out: list[MediaItem] = []
@@ -202,9 +203,27 @@ class ContentAggregator:
                 extras={"trakt_recommendation": True,
                          "imdb_id": ids.get("imdb")},
             ))
-        # Posters aren't in Trakt's reply; defer image fetch to
-        # detail-page enrichment when the user opens one.
+        # Trakt's reply doesn't include posters. Fetch them in
+        # parallel from TMDB (cache-aware via metadata.enrich) so
+        # the rail tiles aren't blank cards.
+        tmdb = metadata.tmdb_token()
+        if tmdb and out:
+            await asyncio.gather(
+                *[self._attach_tmdb_image(it) for it in out],
+                return_exceptions=True,
+            )
         return out
+
+    async def _attach_tmdb_image(self, item: MediaItem) -> None:
+        from . import metadata
+        try:
+            extras = await metadata.enrich(item)
+        except Exception:
+            return
+        if extras.get("poster_url"):
+            item.poster_url = extras["poster_url"]
+        if extras.get("backdrop_url"):
+            item.backdrop_url = extras["backdrop_url"]
 
     async def trending(self, profile: Profile,
                        limit: int = 24) -> list[MediaItem]:
