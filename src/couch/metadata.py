@@ -149,6 +149,45 @@ class TMDBClient:
         return r.json()
 
 
+_CACHE_TTL_SECONDS = 24 * 60 * 60
+
+
+def _cache_key(item: "MediaItem") -> str | None:  # noqa: F821
+    if item.canonical_id and item.canonical_id.startswith(("tmdb:", "tvdb:")):
+        return item.canonical_id
+    imdb = item.extras.get("imdb_id") if item.extras else None
+    if imdb:
+        return f"imdb:{imdb}"
+    return None
+
+
+def _cache_get(key: str) -> dict[str, Any] | None:
+    row = db.conn().execute(
+        "SELECT payload, "
+        "  CAST(strftime('%s', 'now') - strftime('%s', fetched_at) AS INTEGER) AS age "
+        "FROM tmdb_cache WHERE key = ?",
+        (key,),
+    ).fetchone()
+    if not row:
+        return None
+    if row["age"] is not None and row["age"] > _CACHE_TTL_SECONDS:
+        return None
+    try:
+        return db.from_json(row["payload"]) or None
+    except Exception:
+        return None
+
+
+def _cache_put(key: str, payload: dict[str, Any]) -> None:
+    with db.transaction() as c:
+        c.execute(
+            "INSERT OR REPLACE INTO tmdb_cache "
+            "(key, payload, fetched_at) "
+            "VALUES (?, ?, datetime('now'))",
+            (key, db.to_json(payload)),
+        )
+
+
 async def enrich(item: "MediaItem") -> dict[str, Any]:  # noqa: F821
     """Fetch supplemental metadata for ``item`` from TMDB.
 
@@ -168,6 +207,12 @@ async def enrich(item: "MediaItem") -> dict[str, Any]:  # noqa: F821
     token = tmdb_token()
     if not token:
         return {}
+    # Cache hit short-circuits the API call entirely.
+    cache_key = _cache_key(item)
+    if cache_key:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
     client = TMDBClient(token)
     try:
         kind, tmdb_id = await _resolve_tmdb_id(client, item)
@@ -194,6 +239,8 @@ async def enrich(item: "MediaItem") -> dict[str, Any]:  # noqa: F821
                     and v.get("key")):
                 out["trailer_url"] = f"https://www.youtube.com/watch?v={v['key']}"
                 break
+        if cache_key:
+            _cache_put(cache_key, out)
         return out
     finally:
         await client.close()

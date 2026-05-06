@@ -119,6 +119,13 @@ CREATE TABLE IF NOT EXISTS external_credentials (
     PRIMARY KEY (profile_id, integration),
     FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
 );
+
+-- Cache of TMDB enrichment so detail-page revisits don't re-fetch.
+CREATE TABLE IF NOT EXISTS tmdb_cache (
+    key TEXT PRIMARY KEY,        -- "tmdb:12345" / "tvdb:999" / "imdb:tt123"
+    payload TEXT NOT NULL,       -- JSON dict (see metadata.enrich keys)
+    fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 _SCHEMA_VERSION = "1"
