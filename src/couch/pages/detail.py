@@ -19,6 +19,7 @@ from ..source_manager import SourceManager
 from ..profile import Profile, ProfileManager
 from ..watchlist import WatchlistStore
 from ..widgets import image_loader
+from ..widgets.rail import CouchRail
 from ..widgets.tile import CouchTile
 
 
@@ -142,6 +143,16 @@ class DetailPage(Adw.NavigationPage):
             meta.add_css_class("couch-detail-meta")
             content.append(meta)
 
+        if item.genres:
+            genre_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                                spacing=8)
+            genre_row.set_margin_bottom(4)
+            for g in item.genres[:6]:  # cap visible
+                tag = Gtk.Label(label=g)
+                tag.add_css_class("couch-genre-tag")
+                genre_row.append(tag)
+            content.append(genre_row)
+
         if item.description:
             self._build_overview(content, item.description)
 
@@ -172,6 +183,33 @@ class DetailPage(Adw.NavigationPage):
                                   lambda *_: self._toggle_watched())
         actions.append(self._watched_btn)
         self._refresh_watched_btn()
+
+        # "More like this" rail — provider-side similar items, hidden
+        # when the provider returns nothing.
+        async def _load_similar():
+            cfg = self._sources.config(self._item.provider_id)
+            if cfg is None:
+                return []
+            provider = self._sources.provider(self._item.provider_id)
+            creds = self._profiles.credentials_for(self._profile.id, cfg.id)
+            return await provider.get_similar(self._item, creds, limit=12)
+
+        similar_section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                                  spacing=4)
+        similar_section.set_margin_start(48)
+        similar_section.set_margin_end(48)
+        similar_section.set_margin_top(24)
+        outer.append(similar_section)
+        similar_rail = CouchRail(
+            "More like this",
+            orientation="poster",
+            loader=_load_similar,
+        )
+        similar_rail.connect(
+            "item-activated",
+            lambda _r, it: self.emit("item-activated", it),
+        )
+        similar_section.append(similar_rail)
 
         # Episode rail (TV shows only).
         if item.content_type is ContentType.SHOW:
@@ -241,9 +279,9 @@ class DetailPage(Adw.NavigationPage):
         )
 
     def _toggle_watchlist(self) -> None:
-        was_on = self._watchlist.contains(self._profile.id, self._item.key)
+        was_on = self._watchlist.contains(self._profile.id, self._item)
         if was_on:
-            self._watchlist.remove(self._profile.id, self._item.key)
+            self._watchlist.remove(self._profile.id, self._item)
             msg = f"Removed “{self._item.title}” from Watchlist"
         else:
             self._watchlist.add(self._profile.id, self._item)
@@ -252,7 +290,7 @@ class DetailPage(Adw.NavigationPage):
         self._toasts.add_toast(Adw.Toast(title=msg, timeout=3))
 
     def _refresh_watchlist_btn(self) -> None:
-        on_list = self._watchlist.contains(self._profile.id, self._item.key)
+        on_list = self._watchlist.contains(self._profile.id, self._item)
         self._watchlist_btn.set_label(
             "On Watchlist ✓" if on_list else "Add to Watchlist",
         )

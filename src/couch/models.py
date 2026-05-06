@@ -113,6 +113,8 @@ class MediaItem:
     progress_seconds: float | None = None
     # 0..1; used when the item is "watched" but not 100% complete.
     progress_fraction: float | None = None
+    # Genre / tag list for badging on detail / discovery rails.
+    genres: list[str] = field(default_factory=list)
     # Provider-specific extra data passed back when the user picks the item.
     extras: dict[str, Any] = field(default_factory=dict)
 

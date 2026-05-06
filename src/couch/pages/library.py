@@ -64,6 +64,8 @@ class LibraryPage(Adw.NavigationPage):
         self._sort_key: dict[ContentType, str] = {}
         self._chip_rows: dict[ContentType, Gtk.Box] = {}
         self._filter_rows: dict[ContentType, Gtk.Box] = {}
+        self._search_entries: dict[ContentType, Gtk.SearchEntry] = {}
+        self._stack = stack
 
         for label, ctype in _TABS:
             scroller = Gtk.ScrolledWindow()
@@ -80,6 +82,16 @@ class LibraryPage(Adw.NavigationPage):
                                  spacing=12)
             outer.append(filter_row)
             self._filter_rows[ctype] = filter_row
+
+            search_entry = Gtk.SearchEntry()
+            search_entry.set_placeholder_text("Filter…")
+            search_entry.set_max_width_chars(30)
+            search_entry.connect(
+                "search-changed",
+                lambda _e, c=ctype: self._render_grid(c),
+            )
+            filter_row.append(search_entry)
+            self._search_entries[ctype] = search_entry
 
             chip_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
                                spacing=8)
@@ -219,6 +231,13 @@ class LibraryPage(Adw.NavigationPage):
         target = self._source_filter[ctype]
         if target is not None:
             items = [it for it in items if it.provider_id == target]
+
+        # Type-to-filter: case-insensitive substring on title.
+        entry = self._search_entries.get(ctype)
+        query = entry.get_text().strip().lower() if entry else ""
+        if query:
+            items = [it for it in items
+                     if query in (it.title or "").lower()]
 
         sort_key = self._sort_key.get(ctype, "default")
         for k, _label, fn in _SORT_KEYS:

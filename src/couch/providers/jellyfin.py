@@ -56,7 +56,7 @@ _TYPE_MAP = {
 _INCLUDE_FIELDS = (
     "PrimaryImageAspectRatio,Overview,UserData,RunTimeTicks,"
     "ProductionYear,OfficialRating,ProviderIds,SeriesId,"
-    "ParentIndexNumber,IndexNumber,SeriesName"
+    "ParentIndexNumber,IndexNumber,SeriesName,Genres"
 )
 
 _LIBRARY_TYPE_FILTER = {
@@ -400,6 +400,7 @@ class JellyfinProvider(MediaProvider):
             episode_index=jf.get("IndexNumber"),
             progress_seconds=progress,
             progress_fraction=(played_pct / 100.0) if played_pct else None,
+            genres=list(jf.get("Genres") or []),
             extras=extras,
         )
 
@@ -471,6 +472,25 @@ class JellyfinProvider(MediaProvider):
             f"/Shows/{show.provider_item_id}/Episodes",
             credentials, params=params,
         )
+        return [self._make_item(it) for it in (data or {}).get("Items", [])]
+
+    async def get_similar(
+        self, item: MediaItem, credentials: dict[str, Any] | None,
+        limit: int = 12,
+    ) -> list[MediaItem]:
+        user_id = self._user_id(credentials)
+        params = {
+            "UserId": user_id,
+            "Limit": limit,
+            "Fields": _INCLUDE_FIELDS,
+        }
+        try:
+            data = await self._get(
+                f"/Items/{item.provider_item_id}/Similar",
+                credentials, params=params,
+            )
+        except ProviderError:
+            return []
         return [self._make_item(it) for it in (data or {}).get("Items", [])]
 
     async def get_recently_added(

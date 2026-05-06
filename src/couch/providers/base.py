@@ -153,6 +153,13 @@ class MediaProvider(abc.ABC):
         """Items added to the user's libraries recently. Default: empty."""
         return []
 
+    async def get_similar(
+        self, item: MediaItem, credentials: dict[str, Any] | None,
+        limit: int = 12,
+    ) -> list[MediaItem]:
+        """Items similar to ``item``. Default: empty."""
+        return []
+
     async def close(self) -> None:
         """Release any pooled clients. Default: no-op."""
         return None

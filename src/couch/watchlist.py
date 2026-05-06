@@ -16,6 +16,12 @@ from . import db
 from .models import ContentRating, ContentType, MediaItem
 
 
+def _key_for(item: MediaItem) -> str:
+    # Prefer canonical_id (cross-source dedup) when available so the
+    # same content from two sources doesn't double-up in the rail.
+    return item.canonical_id or item.key
+
+
 def _serialize(item: MediaItem) -> dict[str, Any]:
     blob = asdict(item)
     if item.content_type is not None:
@@ -47,22 +53,27 @@ class WatchlistStore(GObject.GObject):
             c.execute(
                 "INSERT OR REPLACE INTO watchlist "
                 "(profile_id, item_key, item_json) VALUES (?, ?, ?)",
-                (profile_id, item.key, db.to_json(_serialize(item))),
+                (profile_id, _key_for(item), db.to_json(_serialize(item))),
             )
         self.emit("watchlist-changed", profile_id)
 
-    def remove(self, profile_id: str, item_key: str) -> None:
+    def remove(self, profile_id: str, item: MediaItem | str) -> None:
+        # Accept either a MediaItem (preferred — uses canonical key
+        # when available) or a raw item_key string for backwards
+        # compatibility with callers that only have the storage key.
+        key = _key_for(item) if isinstance(item, MediaItem) else item
         with db.transaction() as c:
             c.execute(
                 "DELETE FROM watchlist WHERE profile_id = ? AND item_key = ?",
-                (profile_id, item_key),
+                (profile_id, key),
             )
         self.emit("watchlist-changed", profile_id)
 
-    def contains(self, profile_id: str, item_key: str) -> bool:
+    def contains(self, profile_id: str, item: MediaItem | str) -> bool:
+        key = _key_for(item) if isinstance(item, MediaItem) else item
         row = db.conn().execute(
             "SELECT 1 FROM watchlist WHERE profile_id = ? AND item_key = ?",
-            (profile_id, item_key),
+            (profile_id, key),
         ).fetchone()
         return row is not None
 
