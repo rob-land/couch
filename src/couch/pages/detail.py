@@ -1,7 +1,10 @@
 """Content detail page.
 
-Backdrop hero, title + meta, big Play button, secondary actions
-(Watchlist, Trailer placeholder), and an episode rail for shows.
+Compact hero (poster + meta + actions side-by-side) so Play and
+Watchlist are visible without scrolling on a 720p+ display. The
+description is collapsed to a few lines with a "More" toggle; the
+backdrop fades behind the hero for atmosphere. An episode rail
+appears below for shows.
 """
 
 from __future__ import annotations
@@ -16,6 +19,11 @@ from ..source_manager import SourceManager
 from ..profile import Profile, ProfileManager
 from ..widgets import image_loader
 from ..widgets.tile import CouchTile
+
+
+# Description-truncation threshold. Roughly three to four lines at the
+# detail-overview font size + page width.
+_OVERVIEW_PREVIEW_CHARS = 280
 
 
 def _format_runtime(seconds: int | None) -> str:
@@ -53,28 +61,62 @@ class DetailPage(Adw.NavigationPage):
         scroller = Gtk.ScrolledWindow()
         toolbar.set_content(scroller)
 
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         outer.set_margin_bottom(48)
         scroller.set_child(outer)
+
+        # Backdrop sits behind the hero as an atmospheric backdrop.
+        # We use an overlay so the hero (poster + content) draws on
+        # top of the backdrop without forcing a tall scroll region.
+        hero_overlay = Gtk.Overlay()
+        hero_overlay.set_size_request(-1, 520)
+        outer.append(hero_overlay)
 
         self._backdrop = Gtk.Picture()
         self._backdrop.set_can_shrink(True)
         self._backdrop.set_content_fit(Gtk.ContentFit.COVER)
         self._backdrop.add_css_class("couch-detail-backdrop")
-        self._backdrop.set_size_request(-1, 480)
-        outer.append(self._backdrop)
+        self._backdrop.set_hexpand(True)
+        self._backdrop.set_vexpand(True)
+        hero_overlay.set_child(self._backdrop)
+
+        # Darkening scrim improves text legibility over the backdrop.
+        scrim = Gtk.Box()
+        scrim.add_css_class("couch-detail-scrim")
+        scrim.set_hexpand(True)
+        scrim.set_vexpand(True)
+        hero_overlay.add_overlay(scrim)
+
+        hero = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=32)
+        hero.set_margin_start(48)
+        hero.set_margin_end(48)
+        hero.set_margin_top(40)
+        hero.set_margin_bottom(40)
+        hero.set_valign(Gtk.Align.CENTER)
+        hero_overlay.add_overlay(hero)
+
+        # Poster card on the left.
+        self._poster = Gtk.Picture()
+        self._poster.set_can_shrink(True)
+        self._poster.set_content_fit(Gtk.ContentFit.COVER)
+        self._poster.add_css_class("couch-detail-poster")
+        self._poster.set_size_request(280, 420)
+        hero.append(self._poster)
+        image_loader.fetch(item.poster_url or item.backdrop_url,
+                           self._on_poster)
         image_loader.fetch(item.backdrop_url or item.poster_url,
                            self._on_backdrop)
 
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        body.set_margin_start(48)
-        body.set_margin_end(48)
-        outer.append(body)
+        # Content column: title, meta, description, actions.
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content.set_hexpand(True)
+        content.set_valign(Gtk.Align.CENTER)
+        hero.append(content)
 
         title_label = Gtk.Label(label=item.title, xalign=0.0)
         title_label.add_css_class("couch-detail-title")
         title_label.set_wrap(True)
-        body.append(title_label)
+        content.append(title_label)
 
         meta_parts: list[str] = []
         if item.year:
@@ -87,18 +129,15 @@ class DetailPage(Adw.NavigationPage):
         if meta_parts:
             meta = Gtk.Label(label=" · ".join(meta_parts), xalign=0.0)
             meta.add_css_class("couch-detail-meta")
-            body.append(meta)
+            content.append(meta)
 
         if item.description:
-            overview = Gtk.Label(label=item.description, xalign=0.0)
-            overview.set_wrap(True)
-            overview.add_css_class("couch-detail-overview")
-            overview.set_max_width_chars(80)
-            body.append(overview)
+            self._build_overview(content, item.description)
 
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
                           spacing=16)
-        body.append(actions)
+        actions.set_margin_top(8)
+        content.append(actions)
 
         play_label = self._play_label()
         play_btn = Gtk.Button(label=play_label)
@@ -118,6 +157,9 @@ class DetailPage(Adw.NavigationPage):
             self._episodes_section = Gtk.Box(
                 orientation=Gtk.Orientation.VERTICAL, spacing=8,
             )
+            self._episodes_section.set_margin_start(48)
+            self._episodes_section.set_margin_end(48)
+            self._episodes_section.set_margin_top(24)
             outer.append(self._episodes_section)
             self._episodes_section.append(
                 Gtk.Label(label="Episodes", xalign=0.0,
@@ -135,6 +177,43 @@ class DetailPage(Adw.NavigationPage):
 
         input_.attach(self, self._on_action)
 
+    # ------------------------------------------------------------------
+
+    def _build_overview(self, parent: Gtk.Box, text: str) -> None:
+        truncated = len(text) > _OVERVIEW_PREVIEW_CHARS
+        self._overview_full = text
+        self._overview_preview = (
+            text[:_OVERVIEW_PREVIEW_CHARS].rstrip() + "…"
+            if truncated else text
+        )
+        self._overview_expanded = not truncated
+
+        self._overview_label = Gtk.Label(label=self._overview_preview,
+                                         xalign=0.0)
+        self._overview_label.set_wrap(True)
+        self._overview_label.add_css_class("couch-detail-overview")
+        self._overview_label.set_max_width_chars(80)
+        parent.append(self._overview_label)
+
+        if truncated:
+            self._more_btn = Gtk.Button(label="More")
+            self._more_btn.add_css_class("flat")
+            self._more_btn.add_css_class("couch-detail-more")
+            self._more_btn.set_halign(Gtk.Align.START)
+            self._more_btn.connect("clicked",
+                                   lambda *_: self._toggle_overview())
+            parent.append(self._more_btn)
+
+    def _toggle_overview(self) -> None:
+        self._overview_expanded = not self._overview_expanded
+        self._overview_label.set_label(
+            self._overview_full if self._overview_expanded
+            else self._overview_preview,
+        )
+        self._more_btn.set_label(
+            "Less" if self._overview_expanded else "More",
+        )
+
     def _play_label(self) -> str:
         item = self._item
         if item.progress_seconds and item.runtime_seconds:
@@ -144,14 +223,21 @@ class DetailPage(Adw.NavigationPage):
         return "Play"
 
     def _on_backdrop(self, pixbuf) -> None:
+        self._set_picture(self._backdrop, pixbuf)
+
+    def _on_poster(self, pixbuf) -> None:
+        self._set_picture(self._poster, pixbuf)
+
+    @staticmethod
+    def _set_picture(picture: Gtk.Picture, pixbuf) -> None:
         if pixbuf is None:
             return
         try:
             from gi.repository import Gdk
             tex = Gdk.Texture.new_for_pixbuf(pixbuf)
-            self._backdrop.set_paintable(tex)
+            picture.set_paintable(tex)
         except Exception:
-            self._backdrop.set_pixbuf(pixbuf)
+            picture.set_pixbuf(pixbuf)
 
     def _load_episodes(self) -> None:
         cfg = self._sources.config(self._item.provider_id)

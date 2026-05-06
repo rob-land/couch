@@ -249,25 +249,43 @@ window.couch headerbar {
 /* ------------------------------------------------------------------ */
 
 .couch-detail-backdrop {
-  min-height: 480px;
+  min-height: 520px;
+  opacity: 0.55;
+}
+
+.couch-detail-scrim {
+  background: linear-gradient(to right,
+                              alpha(@window_bg_color, 0.85),
+                              alpha(@window_bg_color, 0.45));
+}
+
+.couch-detail-poster {
+  border-radius: 14px;
+  background-color: alpha(black, 0.4);
+  box-shadow: 0 12px 32px alpha(black, 0.5);
 }
 
 .couch-detail-title {
-  font-size: 42pt;
+  font-size: 36pt;
   font-weight: 700;
-  margin: 16px 0 4px 0;
+  margin: 0 0 4px 0;
 }
 
 .couch-detail-meta {
-  font-size: 16pt;
+  font-size: 15pt;
   opacity: 0.8;
-  margin-bottom: 16px;
+  margin-bottom: 8px;
 }
 
 .couch-detail-overview {
-  font-size: 17pt;
-  margin-bottom: 24px;
+  font-size: 15pt;
   line-height: 1.4;
+}
+
+.couch-detail-more {
+  font-size: 13pt;
+  padding: 4px 10px;
+  margin-top: -4px;
 }
 
 .couch-play-button {
