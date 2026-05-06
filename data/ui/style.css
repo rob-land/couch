@@ -251,6 +251,7 @@ window.couch headerbar {
 .couch-detail-backdrop {
   min-height: 520px;
   opacity: 0.55;
+  filter: blur(6px);
 }
 
 .couch-detail-scrim {

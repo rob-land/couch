@@ -128,6 +128,22 @@ class SettingsPage(Adw.NavigationPage):
         clear_search_row.add_suffix(clear_search_btn)
         privacy_group.add(clear_search_row)
 
+        clear_history_row = Adw.ActionRow(
+            title="Clear local watch history",
+            subtitle="Resets resume positions cached on this device",
+        )
+        clear_history_row.set_activatable(active_profile is not None)
+        clear_history_btn = Gtk.Button(label="Clear")
+        clear_history_btn.add_css_class("flat")
+        clear_history_btn.set_valign(Gtk.Align.CENTER)
+        clear_history_btn.set_sensitive(active_profile is not None)
+        clear_history_btn.connect(
+            "clicked",
+            lambda *_: self._clear_local_watch_history(),
+        )
+        clear_history_row.add_suffix(clear_history_btn)
+        privacy_group.add(clear_history_row)
+
         about_group = Adw.PreferencesGroup(title="About")
         self._page.add(about_group)
         about_row = Adw.ActionRow(
@@ -304,6 +320,13 @@ class SettingsPage(Adw.NavigationPage):
             sm.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
         else:
             sm.set_color_scheme(Adw.ColorScheme.PREFER_DARK)
+
+    def _clear_local_watch_history(self) -> None:
+        if self._active is None:
+            return
+        with db.transaction() as c:
+            c.execute("DELETE FROM watch_state WHERE profile_id = ?",
+                      (self._active.id,))
 
     def _clear_search_history(self) -> None:
         if self._active is None:

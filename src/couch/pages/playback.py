@@ -362,15 +362,19 @@ class PlaybackPage(Adw.NavigationPage):
             return False
         debug.log("playback: mpv constructed")
 
-        # Restore persisted volume so the user's last setting carries
-        # over. Stored as a string; absence falls back to mpv's
-        # default (100).
-        saved = db.get_setting("playback.volume")
-        if saved:
+        # Restore persisted volume + sub scale.
+        saved_vol = db.get_setting("playback.volume")
+        if saved_vol:
             try:
-                self._mpv.volume = float(saved)
+                self._mpv.volume = float(saved_vol)
             except Exception as exc:
                 debug.exception("restore volume failed", exc)
+        saved_sub = db.get_setting("playback.sub_scale")
+        if saved_sub:
+            try:
+                self._mpv["sub-scale"] = float(saved_sub)
+            except Exception as exc:
+                debug.exception("restore sub scale failed", exc)
 
         self._mpv.observe_property("time-pos", self._on_time_pos)
         self._mpv.observe_property("duration", self._on_duration)
@@ -791,10 +795,13 @@ class PlaybackPage(Adw.NavigationPage):
     def _on_sub_scale_changed(self, scale: Gtk.Scale) -> None:
         if self._mpv is None:
             return
+        value = scale.get_value()
         try:
-            self._mpv["sub-scale"] = scale.get_value()
+            self._mpv["sub-scale"] = value
         except Exception as exc:
             debug.exception("set sub-scale failed", exc)
+            return
+        db.set_setting("playback.sub_scale", str(value))
 
     def _fill_track_list(self, listbox: Gtk.ListBox, kind: str) -> None:
         if self._mpv is None:
