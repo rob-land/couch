@@ -108,6 +108,17 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- Per-profile credentials for non-source integrations (Trakt, future
+-- TMDB user account, etc.). Distinct from source_credentials, which
+-- FKs into the sources table.
+CREATE TABLE IF NOT EXISTS external_credentials (
+    profile_id TEXT NOT NULL,
+    integration TEXT NOT NULL,
+    credentials_json TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (profile_id, integration),
+    FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+);
 """
 
 _SCHEMA_VERSION = "1"

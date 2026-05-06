@@ -124,24 +124,24 @@ async def poll_for_token(device_code: str,
 # Token storage / retrieval
 # ----------------------------------------------------------------------
 
-_TRAKT_SOURCE_ID = "trakt"
+_INTEGRATION = "trakt"
 
 
 def store_token(profile_id: str, token: dict[str, Any]) -> None:
-    """Persist a Trakt token in source_credentials for ``profile_id``."""
+    """Persist a Trakt token for ``profile_id``."""
     with db.transaction() as c:
         c.execute(
-            "INSERT OR REPLACE INTO source_credentials "
-            "(profile_id, source_id, credentials_json) VALUES (?, ?, ?)",
-            (profile_id, _TRAKT_SOURCE_ID, db.to_json(token)),
+            "INSERT OR REPLACE INTO external_credentials "
+            "(profile_id, integration, credentials_json) VALUES (?, ?, ?)",
+            (profile_id, _INTEGRATION, db.to_json(token)),
         )
 
 
 def stored_token(profile_id: str) -> dict[str, Any] | None:
     row = db.conn().execute(
-        "SELECT credentials_json FROM source_credentials "
-        "WHERE profile_id = ? AND source_id = ?",
-        (profile_id, _TRAKT_SOURCE_ID),
+        "SELECT credentials_json FROM external_credentials "
+        "WHERE profile_id = ? AND integration = ?",
+        (profile_id, _INTEGRATION),
     ).fetchone()
     if not row:
         return None
@@ -151,9 +151,9 @@ def stored_token(profile_id: str) -> dict[str, Any] | None:
 def clear_token(profile_id: str) -> None:
     with db.transaction() as c:
         c.execute(
-            "DELETE FROM source_credentials WHERE profile_id = ? "
-            "AND source_id = ?",
-            (profile_id, _TRAKT_SOURCE_ID),
+            "DELETE FROM external_credentials WHERE profile_id = ? "
+            "AND integration = ?",
+            (profile_id, _INTEGRATION),
         )
 
 

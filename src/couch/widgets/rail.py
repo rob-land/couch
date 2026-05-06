@@ -46,7 +46,7 @@ class CouchRail(Gtk.Box):
         # 2px offset) plus scale(1.05) on the bottom of focused tiles
         # never gets clipped by the scroller.
         scroller.set_min_content_height(
-            340 if orientation == "backdrop" else 460
+            360 if orientation == "backdrop" else 480
         )
         self.append(scroller)
 
@@ -59,6 +59,15 @@ class CouchRail(Gtk.Box):
         self._row.set_margin_start(24)
         self._row.set_margin_end(24)
         scroller.set_child(self._row)
+
+        # When a tile inside this rail receives focus, ask the parent
+        # vertical ScrolledWindow to bring the rail's title into view
+        # along with the tile. Default GTK focus-into-view scrolls only
+        # the focused widget, so the rail header would otherwise scroll
+        # off the top.
+        focus_ctrl = Gtk.EventControllerFocus()
+        focus_ctrl.connect("enter", lambda *_: self._scroll_into_view())
+        self.add_controller(focus_ctrl)
 
         for _ in range(skeleton_count):
             self._row.append(CouchSkeletonTile(orientation=orientation))
@@ -114,6 +123,41 @@ class CouchRail(Gtk.Box):
 
     def _on_tile_activated(self, _tile, item: MediaItem) -> None:
         self.emit("item-activated", item)
+
+    def _scroll_into_view(self) -> None:
+        """Adjust the nearest vertical Gtk.ScrolledWindow ancestor so
+        this rail's title sits at or below the viewport top.
+
+        Default GTK focus-into-view brings only the focused widget
+        visible; we want the *rail* visible so the user sees what
+        section they're in.
+        """
+        sw = self.get_parent()
+        while sw is not None and not isinstance(sw, Gtk.ScrolledWindow):
+            sw = sw.get_parent()
+        if sw is None:
+            return
+        adj = sw.get_vadjustment()
+        if adj is None:
+            return
+
+        # compute_bounds returns this widget's bounds in the parent
+        # ScrolledWindow's coordinate space (the inner viewport).
+        ok, bounds = self.compute_bounds(sw.get_child() or sw)
+        if not ok:
+            return
+        rail_top = bounds.get_y()
+        rail_bottom = rail_top + bounds.get_height()
+        page = adj.get_page_size()
+        cur = adj.get_value()
+
+        # If the rail extends above the viewport, scroll up so its
+        # top is visible. If it extends below, scroll just enough.
+        if rail_top < cur:
+            adj.set_value(max(0.0, rail_top - 8))
+        elif rail_bottom > cur + page:
+            adj.set_value(min(adj.get_upper() - page,
+                              rail_bottom - page + 8))
 
     def _on_error(self, exc: BaseException) -> None:
         debug.exception("rail loader failed", exc)
