@@ -325,6 +325,28 @@ window.couch headerbar {
   margin-top: 16px;
 }
 
+/* Display Size scaling — applied at the window level via add_css_class */
+.couch-display-size-small {
+  font-size: 14pt;
+}
+.couch-display-size-default {
+  font-size: 18pt;
+}
+.couch-display-size-large {
+  font-size: 22pt;
+}
+.couch-display-size-xl {
+  font-size: 26pt;
+}
+
+.couch-home-actions {
+  background: transparent;
+}
+
+.couch-home-actions > button {
+  font-size: 14pt;
+}
+
 .couch-osd-skip {
   font-weight: 700;
   font-size: 14pt;

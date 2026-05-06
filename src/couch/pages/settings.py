@@ -10,9 +10,18 @@ from __future__ import annotations
 
 from gi.repository import Adw, GObject, Gtk
 
+from .. import db
 from ..profile import Profile, ProfileManager
 from ..providers import REGISTRY
 from ..source_manager import SourceManager
+
+
+_SIZE_LABELS = [
+    ("small", "Small"),
+    ("default", "Default"),
+    ("large", "Large"),
+    ("xl", "Extra Large"),
+]
 
 
 class SettingsPage(Adw.NavigationPage):
@@ -59,6 +68,24 @@ class SettingsPage(Adw.NavigationPage):
             title = f"Sources for {active_profile.name}"
         self._sources_group = Adw.PreferencesGroup(title=title)
         self._page.add(self._sources_group)
+
+        appearance_group = Adw.PreferencesGroup(title="Appearance")
+        self._page.add(appearance_group)
+
+        size_row = Adw.ComboRow(title="Display Size",
+                                subtitle="Adjusts global font and spacing")
+        size_model = Gtk.StringList.new([label for _, label in _SIZE_LABELS])
+        size_row.set_model(size_model)
+        current_size = db.get_setting("display_size") or "default"
+        for i, (key, _) in enumerate(_SIZE_LABELS):
+            if key == current_size:
+                size_row.set_selected(i)
+                break
+        size_row.connect(
+            "notify::selected",
+            lambda r, _p: self._on_display_size(_SIZE_LABELS[r.get_selected()][0]),
+        )
+        appearance_group.add(size_row)
 
         about_group = Adw.PreferencesGroup(title="About")
         self._page.add(about_group)
@@ -213,6 +240,13 @@ class SettingsPage(Adw.NavigationPage):
             row.set_activatable_widget(btn)
             self._sources_group.add(row)
             self._source_rows.append(row)
+
+    def _on_display_size(self, size: str) -> None:
+        win = self.get_root()
+        if win is not None and hasattr(win, "set_display_size"):
+            win.set_display_size(size)
+        else:
+            db.set_setting("display_size", size)
 
     def _sign_out(self, source_id: str) -> None:
         if self._active is None:

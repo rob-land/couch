@@ -166,6 +166,13 @@ class DetailPage(Adw.NavigationPage):
         actions.append(self._watchlist_btn)
         self._refresh_watchlist_btn()
 
+        self._watched_btn = Gtk.Button()
+        self._watched_btn.add_css_class("pill")
+        self._watched_btn.connect("clicked",
+                                  lambda *_: self._toggle_watched())
+        actions.append(self._watched_btn)
+        self._refresh_watched_btn()
+
         # Episode rail (TV shows only).
         if item.content_type is ContentType.SHOW:
             self._episodes_section = Gtk.Box(
@@ -249,6 +256,50 @@ class DetailPage(Adw.NavigationPage):
         self._watchlist_btn.set_label(
             "On Watchlist ✓" if on_list else "Add to Watchlist",
         )
+
+    def _is_watched(self) -> bool:
+        # Treat ≥95% progress as watched; matches the "completed"
+        # signal the playback page sends.
+        frac = self._item.progress_fraction or 0.0
+        return frac >= 0.95
+
+    def _refresh_watched_btn(self) -> None:
+        self._watched_btn.set_label(
+            "Mark Unwatched" if self._is_watched() else "Mark Watched",
+        )
+
+    def _toggle_watched(self) -> None:
+        cfg = self._sources.config(self._item.provider_id)
+        if cfg is None:
+            return
+        provider = self._sources.provider(self._item.provider_id)
+        creds = self._profiles.credentials_for(self._profile.id, cfg.id)
+        new_state = not self._is_watched()
+
+        async def _go():
+            await provider.set_watched(self._item, new_state, creds)
+
+        async_loop.run_async(
+            _go(),
+            on_result=lambda *_: self._after_watched_toggle(new_state),
+            on_error=lambda exc: self._toasts.add_toast(
+                Adw.Toast(title=f"Couldn't update: {exc}", timeout=4),
+            ),
+        )
+
+    def _after_watched_toggle(self, new_state: bool) -> None:
+        # Optimistically update local state so the button label flips
+        # without waiting for a re-fetch.
+        if new_state:
+            self._item.progress_fraction = 1.0
+        else:
+            self._item.progress_fraction = 0.0
+            self._item.progress_seconds = None
+        self._refresh_watched_btn()
+        self._toasts.add_toast(Adw.Toast(
+            title="Marked as watched" if new_state else "Marked as unwatched",
+            timeout=3,
+        ))
 
     def _play_label(self) -> str:
         item = self._item

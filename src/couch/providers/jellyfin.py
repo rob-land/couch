@@ -220,6 +220,22 @@ class JellyfinProvider(MediaProvider):
             return None
         return r.json()
 
+    async def _delete(
+        self, path: str, credentials: dict[str, Any] | None,
+    ) -> Any:
+        client = await self._http()
+        try:
+            r = await client.delete(path,
+                                    headers=self._headers(credentials))
+        except httpx.HTTPError as exc:
+            raise ProviderUnreachableError(str(exc)) from exc
+        if r.status_code == 401:
+            raise ProviderAuthError("Jellyfin rejected the access token")
+        r.raise_for_status()
+        if r.status_code == 204 or not r.content:
+            return None
+        return r.json()
+
     # ------------------------------------------------------------------
     # auth
     # ------------------------------------------------------------------
@@ -361,12 +377,11 @@ class JellyfinProvider(MediaProvider):
             progress = None
         played_pct = user_data.get("PlayedPercentage")
         title = jf.get("Name") or ""
+        extras: dict[str, Any] = {"jellyfin_type": jf.get("Type")}
         if ctype is ContentType.EPISODE:
             series = jf.get("SeriesName") or ""
-            s = jf.get("ParentIndexNumber")
-            e = jf.get("IndexNumber")
-            if series and s is not None and e is not None:
-                title = f"{series} — S{s:02d}E{e:02d} · {title}"
+            if series:
+                extras["series_name"] = series
         return MediaItem(
             provider_id=self.source_id or self.provider_id,
             provider_item_id=jf["Id"],
@@ -385,7 +400,7 @@ class JellyfinProvider(MediaProvider):
             episode_index=jf.get("IndexNumber"),
             progress_seconds=progress,
             progress_fraction=(played_pct / 100.0) if played_pct else None,
-            extras={"jellyfin_type": jf.get("Type")},
+            extras=extras,
         )
 
     async def search(
@@ -499,3 +514,21 @@ class JellyfinProvider(MediaProvider):
             await self._post(path, credentials, json=body)
         except ProviderError as exc:
             debug.exception("jellyfin progress report failed", exc)
+
+    async def set_watched(
+        self, item: MediaItem, watched: bool,
+        credentials: dict[str, Any] | None,
+    ) -> None:
+        try:
+            user_id = self._user_id(credentials)
+        except ProviderError as exc:
+            debug.exception("jellyfin set_watched: no user id", exc)
+            return
+        path = f"/Users/{user_id}/PlayedItems/{item.provider_item_id}"
+        try:
+            if watched:
+                await self._post(path, credentials)
+            else:
+                await self._delete(path, credentials)
+        except ProviderError as exc:
+            debug.exception("jellyfin set_watched failed", exc)

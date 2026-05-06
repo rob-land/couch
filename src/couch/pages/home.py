@@ -56,40 +56,54 @@ class HomePage(Adw.NavigationPage):
         toolbar = Adw.ToolbarView()
         self._toasts.set_child(toolbar)
 
-        header = Adw.HeaderBar()
-        header.set_show_end_title_buttons(False)
-        header.set_show_start_title_buttons(False)
-        header.set_title_widget(Adw.WindowTitle.new("Couch", profile.name))
-        toolbar.add_top_bar(header)
+        # No Adw.HeaderBar on home — TV doesn't need a window chrome
+        # bar. Action buttons live as a slim row above the rails.
+        action_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                             spacing=8)
+        action_row.add_css_class("couch-home-actions")
+        action_row.set_margin_top(12)
+        action_row.set_margin_start(48)
+        action_row.set_margin_end(48)
+        action_row.set_margin_bottom(8)
 
         search_btn = Gtk.Button(icon_name="system-search-symbolic")
         search_btn.add_css_class("flat")
-        search_btn.set_tooltip_text("Search")
+        search_btn.add_css_class("circular")
+        search_btn.set_tooltip_text("Search (/)")
         search_btn.connect("clicked",
                            lambda *_: self.emit("search-requested"))
-        header.pack_start(search_btn)
+        action_row.append(search_btn)
 
         library_btn = Gtk.Button(label="Library")
         library_btn.add_css_class("flat")
         library_btn.connect("clicked",
                             lambda *_: self.emit("library-requested"))
-        header.pack_start(library_btn)
+        action_row.append(library_btn)
+
+        # Spacer pushes the right-side buttons to the edge.
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        action_row.append(spacer)
 
         switch_btn = Gtk.Button(icon_name="system-users-symbolic")
         switch_btn.add_css_class("flat")
+        switch_btn.add_css_class("circular")
         switch_btn.set_tooltip_text("Switch profile")
         switch_btn.connect("clicked",
                            lambda *_: self.emit("switch-profile-requested"))
-        header.pack_end(switch_btn)
+        action_row.append(switch_btn)
 
         settings_btn = Gtk.Button(icon_name="emblem-system-symbolic")
         settings_btn.add_css_class("flat")
+        settings_btn.add_css_class("circular")
         settings_btn.set_tooltip_text("Settings")
         settings_btn.connect("clicked",
                              lambda *_: self.emit("settings-requested"))
-        header.pack_end(settings_btn)
+        action_row.append(settings_btn)
 
-        # Banner for sign-in needed; sits between the header and content.
+        toolbar.add_top_bar(action_row)
+
+        # Banner for sign-in needed; sits between the action row and content.
         self._banner = Adw.Banner()
         self._banner.set_revealed(False)
         toolbar.add_top_bar(self._banner)

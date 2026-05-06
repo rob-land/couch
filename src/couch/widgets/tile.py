@@ -86,8 +86,11 @@ class CouchTile(Gtk.Button):
             self.connect("notify::default-width", _resize)
             overlay.add_overlay(track)
 
-        # Title + subtitle.
-        title = Gtk.Label(label=item.title, xalign=0.0)
+        # Title + subtitle. For episodes, the series name takes the
+        # title slot (it's the more important identifier in a mixed
+        # rail) and the episode title becomes a secondary line.
+        primary_text = self._primary_label()
+        title = Gtk.Label(label=primary_text, xalign=0.0)
         title.add_css_class("couch-tile-title")
         title.set_ellipsize(3)  # PANGO_ELLIPSIZE_END
         title.set_max_width_chars(20)
@@ -114,15 +117,22 @@ class CouchTile(Gtk.Button):
         name = self.item.provider_id.split("-", 1)[0]
         return name.title()
 
+    def _primary_label(self) -> str:
+        item = self.item
+        if item.content_type is ContentType.EPISODE:
+            return item.extras.get("series_name") or item.title
+        return item.title
+
     def _subtitle(self) -> str:
         item = self.item
         if item.content_type is ContentType.EPISODE:
             tag = self._episode_tag()
+            ep_title = item.title
+            if tag and ep_title and ep_title not in (item.extras.get("series_name") or ""):
+                return f"{tag} · {ep_title}"
             if tag:
                 return tag
-            if item.year:
-                return str(item.year)
-            return ""
+            return ep_title or ""
         if item.year:
             return str(item.year)
         if item.content_type is ContentType.MUSIC_ALBUM:

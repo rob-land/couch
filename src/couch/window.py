@@ -32,6 +32,13 @@ class CouchWindow(Adw.ApplicationWindow):
         self.add_css_class("couch")
         self.set_default_size(1280, 720)
         self.set_title("Couch")
+        # DB has to be open before we can read the persisted display
+        # size; init is idempotent so calling it again below is a
+        # no-op.
+        db.init()
+        self._apply_display_size(
+            db.get_setting("display_size") or "default",
+        )
 
         # Initialize state.
         db.init()
@@ -177,6 +184,28 @@ class CouchWindow(Adw.ApplicationWindow):
     def _switch_profile(self) -> None:
         self.profiles.clear_active()
         self._push_profile_picker()
+
+    # ------------------------------------------------------------------
+    # display size
+    # ------------------------------------------------------------------
+
+    DISPLAY_SIZES = ("small", "default", "large", "xl")
+
+    def _apply_display_size(self, size: str) -> None:
+        if size not in self.DISPLAY_SIZES:
+            size = "default"
+        for s in self.DISPLAY_SIZES:
+            cls = f"couch-display-size-{s}"
+            if s == size:
+                self.add_css_class(cls)
+            else:
+                self.remove_css_class(cls)
+
+    def set_display_size(self, size: str) -> None:
+        if size not in self.DISPLAY_SIZES:
+            return
+        db.set_setting("display_size", size)
+        self._apply_display_size(size)
 
     # ------------------------------------------------------------------
     # settings + dialogs

@@ -128,6 +128,13 @@ class MediaProvider(abc.ABC):
         """Backend-side recommendations. Default: empty."""
         return []
 
+    async def set_watched(
+        self, item: MediaItem, watched: bool,
+        credentials: dict[str, Any] | None,
+    ) -> None:
+        """Mark/unmark an item as watched. Default: no-op."""
+        return None
+
     async def close(self) -> None:
         """Release any pooled clients. Default: no-op."""
         return None
