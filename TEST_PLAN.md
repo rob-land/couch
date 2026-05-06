@@ -154,6 +154,44 @@ care about.
 - [ ] During playback, open Subtitles and drag the size slider —
       subtitle font scales live. Marks at S/M/L/XL are clickable.
 
+### Search type filter
+
+- [ ] After a query returns results, the chip row "All / Movies /
+      Shows / Music" appears above. Selecting one filters in-place;
+      re-clicking the active chip stays selected (one is always on).
+
+### Quit confirm
+
+- [ ] Ctrl+Q opens "Quit Couch?" dialog instead of exiting straight
+      away. Cancel keeps you running; Quit exits. Settings → About
+      now also has a Quit row that fires the same dialog.
+
+### Playback clock
+
+- [ ] When the OSD is visible, top-right shows current time and
+      "ends HH:MM" based on duration and current position.
+
+### Continue Watching cleanup
+
+- [ ] Mark Watched on an in-progress item, return to home — it's
+      gone from Continue Watching. Items naturally finishing playback
+      (eof-reached) and items at ≥95% progress also drop out.
+
+### Persistent volume
+
+- [ ] Volume Up/Down during playback survives a relaunch. Mute
+      state is not persisted (cleared on next launch).
+
+### Color scheme
+
+- [ ] Settings → Appearance → Color Scheme switches Light / Dark /
+      Follow system live and persists.
+
+### Recently Added rail
+
+- [ ] Home shows a Recently Added rail (between Watchlist and the
+      per-type rails) populated from Jellyfin's Latest endpoint.
+
 
 
 - Diagonal-tear / shutter scanline artifact during playback on
