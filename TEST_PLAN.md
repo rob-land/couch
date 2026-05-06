@@ -273,6 +273,43 @@ care about.
 
 - [ ] About row subtitle now reads "… · No telemetry".
 
+## Fourth auto-pilot pass (TMDB / Trakt + screenshot fixes)
+
+### Screenshot feedback fixes
+
+- [ ] Rail focus rings no longer clipped at top, bottom, or first
+      tile's left edge.
+- [ ] Home action row shows "Library" with a grid icon as a pill
+      button (clearly clickable, not a page title).
+- [ ] Settings → Sources rows have a trash button; tapping opens
+      a confirm dialog and removes the source on confirm.
+- [ ] Tile source badge shows the bundled Jellyfin logo SVG
+      instead of a single letter. Falls back to letter for any
+      future provider that doesn't have a logo yet.
+
+### TMDB integration (requires token in Settings → Integrations)
+
+- [ ] Detail page on a Jellyfin item with a TMDB id shows an
+      italic tagline under the title once the async fetch lands.
+- [ ] Meta line gets a "★ N.N" rating prefix from TMDB.
+- [ ] Trailer button activates and opens the YouTube trailer in
+      the default browser when one exists.
+- [ ] Without a token, detail pages look exactly as before
+      (silent no-op).
+
+### Trakt OAuth + scrobbling (requires client ID + secret)
+
+- [ ] Settings → (Manage profiles) → Edit profile shows a "Trakt"
+      row with Connect / Disconnect when the client creds are
+      configured.
+- [ ] Connect opens a dialog with a 6-character user code +
+      verification URL. After authorizing on phone/desktop, the
+      dialog closes and the row flips to "Connected".
+- [ ] Playback fires scrobble_start, scrobble_pause on user
+      pause, and scrobble_stop on exit. Verify on
+      https://trakt.tv/users/<you>/watching during a session.
+- [ ] Disconnect clears the per-profile token immediately.
+
 
 
 - Diagonal-tear / shutter scanline artifact during playback on
