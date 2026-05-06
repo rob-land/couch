@@ -44,12 +44,20 @@ window.couch headerbar {
 
 .couch-tile:focus,
 .couch-tile:focus-visible,
-.couch-tile.focused {
+.couch-tile.focused,
+flowboxchild:focus > .couch-tile,
+flowboxchild:focus-within > .couch-tile {
   outline: 4px solid @accent_color;
   outline-offset: 2px;
   background-color: alpha(@accent_bg_color, 0.18);
   transform: scale(1.05);
   box-shadow: 0 8px 28px alpha(black, 0.55);
+}
+
+/* Don't double up the FlowBoxChild's own focus ring on top of ours. */
+flowboxchild:focus,
+flowboxchild:focus-visible {
+  outline: none;
 }
 
 .couch-tile picture,
