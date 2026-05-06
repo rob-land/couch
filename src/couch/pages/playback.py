@@ -359,14 +359,6 @@ class PlaybackPage(Adw.NavigationPage):
             hwdec="auto-safe",
             config=False,
             terminal=False,
-            # Keep mpv's window on top so the kiosk shell doesn't
-            # cover it. This is the simple fix until we embed via
-            # the render API into a GtkGLArea.
-            ontop=True,
-            keepaspect=True,
-            # Resume seek is set via `start` here when the stream
-            # has an offset (see _on_stream); pre-creating the key
-            # so python-mpv's MPV class accepts it.
         )
         if os.environ.get("WAYLAND_DISPLAY"):
             opts["gpu_context"] = "wayland"
@@ -379,12 +371,32 @@ class PlaybackPage(Adw.NavigationPage):
 
         debug.log("playback: initializing mpv with opts=%r", opts)
         try:
-            self._mpv = mpv.MPV(**opts)
+            self._mpv = mpv.MPV(
+                log_handler=self._on_mpv_log,
+                loglevel="warn",
+                **opts,
+            )
         except Exception as exc:
             debug.exception("mpv init failed", exc)
             self._show_message(f"Couldn't start mpv: {exc}")
             return False
         debug.log("playback: mpv constructed")
+
+        # mpv signals a load failure via the 'end-file' event with
+        # reason='error'; surface that as an in-app message instead
+        # of leaving the user on the loading spinner.
+        try:
+            @self._mpv.event_callback("end-file")
+            def _on_end_file(event):
+                data = getattr(event, "data", None) or {}
+                reason = (data.get("reason") if isinstance(data, dict)
+                          else getattr(data, "reason", None))
+                if reason == "error":
+                    err = (data.get("file_error") if isinstance(data, dict)
+                           else getattr(data, "file_error", "")) or ""
+                    GLib.idle_add(self._on_load_failed, str(err))
+        except Exception as exc:
+            debug.exception("mpv end-file handler failed", exc)
 
         # Restore persisted volume + sub scale.
         saved_vol = db.get_setting("playback.volume")
@@ -441,6 +453,28 @@ class PlaybackPage(Adw.NavigationPage):
     def _on_eof(self, _name, value) -> None:
         if value:
             GLib.idle_add(self._handle_eof)
+
+    def _on_mpv_log(self, level, prefix, text) -> None:
+        debug.log("mpv[%s/%s]: %s", level, prefix, text.rstrip())
+        # Codec / decoder failures don't always come back as
+        # end-file=error; catch the fatal cplayer message that
+        # signals "no decoders, giving up" and surface it.
+        if level == "fatal" and "no video or audio streams" in text.lower():
+            GLib.idle_add(
+                self._on_load_failed,
+                "No supported video or audio decoder.",
+            )
+
+    def _on_load_failed(self, detail: str) -> bool:
+        msg = (
+            f"Couldn't decode the stream.\n\n{detail}\n\n"
+            "The host's FFmpeg may be missing H.264 / EAC3 / similar "
+            "codecs. On Silverblue, swap ffmpeg-libs-free for full "
+            "ffmpeg-libs from RPM Fusion, or install mozilla-openh264 "
+            "for H.264 only."
+        )
+        self._show_message(msg)
+        return False
 
     def _handle_eof(self) -> bool:
         # If this is an episode and the provider can find a next one,
