@@ -192,6 +192,22 @@ care about.
 - [ ] Home shows a Recently Added rail (between Watchlist and the
       per-type rails) populated from Jellyfin's Latest endpoint.
 
+### Privacy
+
+- [ ] Settings → Privacy → Clear local watch history wipes the
+      cached resume positions for the active profile (server-side
+      history untouched).
+
+### Subtitle scale persistence
+
+- [ ] Adjust the subtitle slider during playback, exit, replay
+      another item — slider position and applied scale are restored.
+
+### Detail backdrop
+
+- [ ] The hero backdrop on detail pages is softly blurred so the
+      poster + content reads as the foreground.
+
 
 
 - Diagonal-tear / shutter scanline artifact during playback on
