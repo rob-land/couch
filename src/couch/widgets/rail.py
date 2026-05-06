@@ -109,5 +109,11 @@ class CouchRail(Gtk.Box):
     def _on_error(self, exc: BaseException) -> None:
         debug.exception("rail loader failed", exc)
         self._clear_row()
-        if self._hide_when_empty:
-            self.set_visible(False)
+        # Don't hide silently — surface the failure so the user knows
+        # the rail isn't just empty. A retry tap re-fires the loader.
+        retry = Gtk.Button(label="Couldn't load — tap to retry")
+        retry.add_css_class("flat")
+        retry.add_css_class("couch-rail-error")
+        retry.connect("clicked", lambda *_: self.reload())
+        self._row.append(retry)
+        self.set_visible(True)

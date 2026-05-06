@@ -55,6 +55,7 @@ class PlaybackPage(Adw.NavigationPage):
         self._progress_timer: int = 0
         self._sleep_timer: int = 0
         self._sleep_at_monotonic: float | None = None
+        self._auto_paused: bool = False
         self._duration: float | None = None
         self._position: float = 0.0
         self._scrubbing: bool = False
@@ -98,6 +99,11 @@ class PlaybackPage(Adw.NavigationPage):
 
         # Kick off stream resolution + mpv embed once we're realized.
         self.connect("showing", lambda *_: self._start())
+
+        # Pause when the kiosk window loses focus (alt-tab, system
+        # notification, etc.); resume only if we were the ones who
+        # paused. User-initiated pause stays paused on refocus.
+        self.connect("map", lambda *_: self._wire_focus_handler())
 
     # ------------------------------------------------------------------
     # OSD
@@ -146,13 +152,17 @@ class PlaybackPage(Adw.NavigationPage):
         self._play_btn.connect("clicked", lambda *_: self._toggle_pause())
         controls.append(self._play_btn)
 
-        back_btn = Gtk.Button(icon_name="media-seek-backward-symbolic")
+        back_btn = Gtk.Button(label="−10")
         back_btn.add_css_class("circular")
+        back_btn.add_css_class("couch-osd-skip")
+        back_btn.set_tooltip_text("Back 10 seconds")
         back_btn.connect("clicked", lambda *_: self._seek_relative(-10))
         controls.append(back_btn)
 
-        forward_btn = Gtk.Button(icon_name="media-seek-forward-symbolic")
+        forward_btn = Gtk.Button(label="+30")
         forward_btn.add_css_class("circular")
+        forward_btn.add_css_class("couch-osd-skip")
+        forward_btn.set_tooltip_text("Forward 30 seconds")
         forward_btn.connect("clicked", lambda *_: self._seek_relative(30))
         controls.append(forward_btn)
 
@@ -387,6 +397,28 @@ class PlaybackPage(Adw.NavigationPage):
     # control
     # ------------------------------------------------------------------
 
+    def _wire_focus_handler(self) -> None:
+        win = self.get_root()
+        if not isinstance(win, Gtk.Window):
+            return
+        win.connect("notify::is-active", self._on_window_focus)
+
+    def _on_window_focus(self, win, _pspec) -> None:
+        if self._mpv is None:
+            return
+        active = win.get_property("is-active")
+        try:
+            if not active:
+                if not self._mpv.pause:
+                    self._mpv.pause = True
+                    self._auto_paused = True
+            else:
+                if self._auto_paused and self._mpv.pause:
+                    self._mpv.pause = False
+                self._auto_paused = False
+        except Exception as exc:
+            debug.exception("focus pause toggle failed", exc)
+
     def _toggle_pause(self) -> None:
         if self._mpv is None:
             return
@@ -394,6 +426,9 @@ class PlaybackPage(Adw.NavigationPage):
             self._mpv.pause = not self._mpv.pause
         except Exception as exc:
             debug.exception("toggle pause failed", exc)
+        # User-initiated pause; clear the auto flag so a focus change
+        # doesn't unpause behind their back.
+        self._auto_paused = False
         self._show_osd()
 
     def _seek_relative(self, delta: float) -> None:
