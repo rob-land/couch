@@ -9,11 +9,15 @@ from __future__ import annotations
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from .. import async_loop, input as input_
+from .. import async_loop, db, input as input_
 from ..aggregator import ContentAggregator
 from ..models import MediaItem
 from ..profile import Profile
 from ..widgets.tile import CouchTile
+
+
+_MAX_RECENTS = 10
+_MIN_RECORD_LEN = 2  # don't store one-character partials
 
 
 class SearchPage(Adw.NavigationPage):
@@ -49,6 +53,15 @@ class SearchPage(Adw.NavigationPage):
         self._entry.connect("search-changed", self._on_changed)
         outer.append(self._entry)
 
+        # Recent-queries chip row, hidden when the entry has text.
+        self._recents_box = Gtk.FlowBox()
+        self._recents_box.set_max_children_per_line(8)
+        self._recents_box.set_selection_mode(Gtk.SelectionMode.NONE)
+        self._recents_box.set_homogeneous(False)
+        self._recents_box.add_css_class("couch-search-recents")
+        outer.append(self._recents_box)
+        self._refresh_recents()
+
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroller.set_vexpand(True)
@@ -75,6 +88,11 @@ class SearchPage(Adw.NavigationPage):
         if self._debounce_source:
             GLib.source_remove(self._debounce_source)
         self._debounce_source = GLib.timeout_add(220, self._fire_search)
+        # Hide the recents chip row once the user starts typing.
+        if self._entry.get_text().strip():
+            self._recents_box.set_visible(False)
+        else:
+            self._refresh_recents()
 
     def _fire_search(self) -> bool:
         self._debounce_source = 0
@@ -109,6 +127,9 @@ class SearchPage(Adw.NavigationPage):
     def _on_results(self, token: int, items: list[MediaItem]) -> None:
         if token != self._inflight_token:
             return
+        if items:
+            # Only persist queries that produced at least one hit.
+            self._record_recent(self._entry.get_text().strip())
         if not items:
             self._show_status("No matches.")
             return
@@ -125,3 +146,51 @@ class SearchPage(Adw.NavigationPage):
 
     def _on_action(self, action: input_.Action) -> bool:
         return False
+
+    # ------------------------------------------------------------------
+    # recents
+    # ------------------------------------------------------------------
+
+    def _recents_key(self) -> str:
+        return f"search.recent.{self._profile.id}"
+
+    def _load_recents(self) -> list[str]:
+        raw = db.get_setting(self._recents_key())
+        if not raw:
+            return []
+        try:
+            data = db.from_json(raw)
+        except Exception:
+            return []
+        return [str(q) for q in data if isinstance(q, str)]
+
+    def _save_recents(self, recents: list[str]) -> None:
+        db.set_setting(self._recents_key(), db.to_json(recents))
+
+    def _record_recent(self, query: str) -> None:
+        if len(query) < _MIN_RECORD_LEN:
+            return
+        recents = self._load_recents()
+        # Move to front; dedup case-insensitively.
+        recents = [q for q in recents if q.lower() != query.lower()]
+        recents.insert(0, query)
+        recents = recents[:_MAX_RECENTS]
+        self._save_recents(recents)
+        self._refresh_recents()
+
+    def _refresh_recents(self) -> None:
+        child = self._recents_box.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self._recents_box.remove(child)
+            child = nxt
+        recents = self._load_recents()
+        if not recents or self._entry.get_text().strip():
+            self._recents_box.set_visible(False)
+            return
+        for q in recents:
+            btn = Gtk.Button(label=q)
+            btn.add_css_class("pill")
+            btn.connect("clicked", lambda _b, qq=q: self._entry.set_text(qq))
+            self._recents_box.append(btn)
+        self._recents_box.set_visible(True)

@@ -116,12 +116,27 @@ class CouchTile(Gtk.Button):
 
     def _subtitle(self) -> str:
         item = self.item
-        if item.content_type is ContentType.EPISODE and item.year:
-            return f"{item.year}"
+        if item.content_type is ContentType.EPISODE:
+            tag = self._episode_tag()
+            if tag:
+                return tag
+            if item.year:
+                return str(item.year)
+            return ""
         if item.year:
             return str(item.year)
         if item.content_type is ContentType.MUSIC_ALBUM:
             return "Album"
+        return ""
+
+    def _episode_tag(self) -> str:
+        item = self.item
+        s = item.season_index
+        e = item.episode_index
+        if s is not None and e is not None:
+            return f"S{s:02d}E{e:02d}"
+        if e is not None:
+            return f"Ep {e}"
         return ""
 
     def _on_image(self, pixbuf) -> None:

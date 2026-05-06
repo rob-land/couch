@@ -50,8 +50,11 @@ class HomePage(Adw.NavigationPage):
         self._watchlist = watchlist
         self._profile = profile
 
+        self._toasts = Adw.ToastOverlay()
+        self.set_child(self._toasts)
+
         toolbar = Adw.ToolbarView()
-        self.set_child(toolbar)
+        self._toasts.set_child(toolbar)
 
         header = Adw.HeaderBar()
         header.set_show_end_title_buttons(False)
@@ -163,9 +166,23 @@ class HomePage(Adw.NavigationPage):
             rail.reload()
         self._refresh_banner()
 
+    def show_toast(self, message: str, *, timeout: int = 4) -> None:
+        self._toasts.add_toast(Adw.Toast(title=message, timeout=timeout))
+
     # ------------------------------------------------------------------
     # rails
     # ------------------------------------------------------------------
+
+    _APP_PLACEHOLDERS = (
+        ("Netflix", "applications-multimedia-symbolic"),
+        ("Hulu", "applications-multimedia-symbolic"),
+        ("Disney+", "applications-multimedia-symbolic"),
+        ("Max", "applications-multimedia-symbolic"),
+        ("Prime Video", "applications-multimedia-symbolic"),
+        ("Apple TV+", "applications-multimedia-symbolic"),
+        ("Paramount+", "applications-multimedia-symbolic"),
+        ("Peacock", "applications-multimedia-symbolic"),
+    )
 
     def _build_rails(self) -> None:
         self._rails: list[CouchRail] = []
@@ -206,6 +223,54 @@ class HomePage(Adw.NavigationPage):
             rail.connect("item-activated", self._forward)
             self._rails_box.append(rail)
             self._rails.append(rail)
+
+        # Apps row: placeholders for commercial streaming services that
+        # can't be integrated as native sources (DRM-bound). Wiring to
+        # browser/Waydroid happens in Phase 6.
+        self._build_apps_row()
+
+    def _build_apps_row(self) -> None:
+        section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        title = Gtk.Label(label="Apps", xalign=0.0)
+        title.add_css_class("couch-rail-title")
+        section.append(title)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        scroller.add_css_class("couch-rail-scroller")
+        scroller.set_propagate_natural_height(True)
+        scroller.set_min_content_height(180)
+        section.append(scroller)
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        scroller.set_child(row)
+
+        for name, icon in self._APP_PLACEHOLDERS:
+            tile = Gtk.Button()
+            tile.add_css_class("couch-app-tile")
+            tile.set_sensitive(False)
+            tile.set_tooltip_text(f"{name} — coming soon")
+
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            box.set_halign(Gtk.Align.CENTER)
+            box.set_valign(Gtk.Align.CENTER)
+            box.set_margin_top(16)
+            box.set_margin_bottom(16)
+            box.set_margin_start(16)
+            box.set_margin_end(16)
+            tile.set_child(box)
+
+            img = Gtk.Image.new_from_icon_name(icon)
+            img.set_pixel_size(56)
+            box.append(img)
+
+            label = Gtk.Label(label=name)
+            label.add_css_class("couch-app-name")
+            box.append(label)
+
+            row.append(tile)
+
+        self._rails_box.append(section)
 
     def _on_watchlist_changed(self, profile_id: str) -> None:
         if profile_id == self._profile.id:

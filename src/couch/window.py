@@ -198,7 +198,12 @@ class CouchWindow(Adw.ApplicationWindow):
     def _open_add_source(self, provider_id: str) -> None:
         dialog = AddSourceDialog(provider_id, self.sources, self.profiles,
                                  self.profiles.active)
-        dialog.connect("source-added", lambda *_: self._after_credentials_change())
+        dialog.connect(
+            "source-added",
+            lambda *_: self._after_credentials_change(
+                "Source added — pulling content…",
+            ),
+        )
         dialog.present(self)
 
     def _open_sign_in(self, source_id: str) -> None:
@@ -206,14 +211,22 @@ class CouchWindow(Adw.ApplicationWindow):
         if active is None:
             return
         dialog = SignInDialog(self.sources, self.profiles, active, source_id)
-        dialog.connect("signed-in",
-                       lambda *_: self._after_credentials_change())
+        cfg = self.sources.config(source_id)
+        name = cfg.display_name if cfg else "source"
+        dialog.connect(
+            "signed-in",
+            lambda *_: self._after_credentials_change(
+                f"Signed in to {name}",
+            ),
+        )
         dialog.present(self)
 
-    def _after_credentials_change(self) -> None:
+    def _after_credentials_change(self, toast: str | None = None) -> None:
         # Repopulate any visible home rails and refresh the banner.
         if self._home_page is not None:
             self._home_page.reload_rails()
+            if toast:
+                self._home_page.show_toast(toast)
         # Pop back to the home page if the user is staring at the settings
         # page after a successful sign-in — they probably want to go watch
         # something now.

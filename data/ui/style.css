@@ -325,6 +325,34 @@ window.couch headerbar {
   margin-top: 16px;
 }
 
+.couch-app-tile {
+  border-radius: 14px;
+  margin: 8px;
+  padding: 0;
+  min-width: 140px;
+  min-height: 140px;
+  background-color: alpha(@card_bg_color, 0.55);
+}
+
+.couch-app-tile:disabled {
+  opacity: 0.6;
+}
+
+.couch-app-name {
+  font-size: 14pt;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.couch-search-recents {
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+.couch-search-recents > flowboxchild {
+  padding: 4px 6px;
+}
+
 .couch-track-picker row {
   font-size: 16pt;
 }
