@@ -42,13 +42,22 @@ class CouchRail(Gtk.Box):
         scroller.add_css_class("couch-rail-scroller")
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
         scroller.set_propagate_natural_height(True)
+        # Add ~24px of vertical padding to the visible area so the
+        # focus outline + scale(1.05) on tiles doesn't get clipped at
+        # the top/bottom by the scroller's bounds.
         scroller.set_min_content_height(
-            260 if orientation == "backdrop" else 360
+            300 if orientation == "backdrop" else 400
         )
         self.append(scroller)
 
+        # Padding so the first/last tile's outline + scale(1.05) on
+        # focus has room and isn't clipped by the scroller bounds.
         self._row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
                             spacing=0)
+        self._row.set_margin_top(14)
+        self._row.set_margin_bottom(14)
+        self._row.set_margin_start(24)
+        self._row.set_margin_end(24)
         scroller.set_child(self._row)
 
         for _ in range(skeleton_count):

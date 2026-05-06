@@ -166,9 +166,17 @@ class DetailPage(Adw.NavigationPage):
             cd_label.set_max_width_chars(80)
             content.append(cd_label)
 
-        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
-                          spacing=16)
+        # FlowBox so buttons wrap to a second row at narrower content
+        # widths instead of being clipped on the right edge.
+        actions = Gtk.FlowBox()
+        actions.set_max_children_per_line(8)
+        actions.set_min_children_per_line(1)
+        actions.set_selection_mode(Gtk.SelectionMode.NONE)
+        actions.set_homogeneous(False)
+        actions.set_column_spacing(12)
+        actions.set_row_spacing(8)
         actions.set_margin_top(8)
+        actions.add_css_class("couch-detail-actions")
         content.append(actions)
 
         play_label = self._play_label()
@@ -321,7 +329,7 @@ class DetailPage(Adw.NavigationPage):
     def _refresh_watchlist_btn(self) -> None:
         on_list = self._watchlist.contains(self._profile.id, self._item)
         self._watchlist_btn.set_label(
-            "On Watchlist ✓" if on_list else "Add to Watchlist",
+            "On Watchlist ✓" if on_list else "Watchlist",
         )
 
     def _is_watched(self) -> bool:
@@ -332,7 +340,7 @@ class DetailPage(Adw.NavigationPage):
 
     def _refresh_watched_btn(self) -> None:
         self._watched_btn.set_label(
-            "Mark Unwatched" if self._is_watched() else "Mark Watched",
+            "Unwatched" if self._is_watched() else "Watched",
         )
 
     def _toggle_watched(self) -> None:

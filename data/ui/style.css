@@ -124,7 +124,6 @@ window.couch headerbar {
 
 .couch-rail-scroller {
   background-color: transparent;
-  padding: 0 24px;
 }
 
 .couch-rail-scroller scrollbar {
@@ -327,11 +326,11 @@ window.couch headerbar {
 }
 
 .couch-play-button {
-  font-size: 22pt;
+  font-size: 20pt;
   font-weight: 600;
-  padding: 18px 32px;
+  padding: 14px 26px;
   border-radius: 14px;
-  min-width: 260px;
+  min-width: 220px;
 }
 
 .couch-play-button:focus,
