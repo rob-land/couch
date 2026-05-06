@@ -138,6 +138,22 @@ care about.
       10-second countdown. Cancel exits to home; Play now starts the
       next episode immediately. Letting the timer run does the same.
 
+### Library sort
+
+- [ ] In each library tab, a sort menu next to the source chips
+      offers Recently added (default), A–Z, Newest first. Switching
+      sort rearranges the visible items without a refetch.
+
+### Settings → Privacy
+
+- [ ] "Clear search history" wipes the recent-queries chip row on
+      the search page (until you do a new successful search).
+
+### Subtitle scale
+
+- [ ] During playback, open Subtitles and drag the size slider —
+      subtitle font scales live. Marks at S/M/L/XL are clickable.
+
 
 
 - Diagonal-tear / shutter scanline artifact during playback on
