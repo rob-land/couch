@@ -60,8 +60,18 @@ class CouchWindow(Adw.ApplicationWindow):
     def _present_initial(self) -> bool:
         if not self.sources.configs() and not self.profiles.has_any():
             self._push_setup()
-        else:
-            self._push_profile_picker()
+            return False
+        # Skip the picker for the last-active profile if it doesn't
+        # need a PIN. Households where the same person watches most
+        # nights benefit from one less screen between launch and
+        # content; PIN-protected profiles still gate at the picker.
+        last_id = db.get_setting("last_active_profile")
+        if last_id:
+            prof = self.profiles.get(last_id)
+            if prof is not None and not self.profiles.needs_pin_to_enter(prof.id):
+                self._enter_profile(prof)
+                return False
+        self._push_profile_picker()
         return False
 
     def _push_setup(self) -> None:
@@ -155,6 +165,10 @@ class CouchWindow(Adw.ApplicationWindow):
 
     def _exit_playback(self, _page) -> None:
         self.nav.pop()
+        # Continue Watching / Up Next reflect new progress; reload so
+        # the user sees where they left off without manual refresh.
+        if self._home_page is not None:
+            self._home_page.reload_rails()
 
     def _switch_profile(self) -> None:
         self.profiles.clear_active()
