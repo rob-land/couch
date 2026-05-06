@@ -203,7 +203,7 @@ class PlaybackPage(Adw.NavigationPage):
         self._subs_btn.set_popover(self._subs_popover)
         self._subs_btn.connect(
             "notify::active",
-            lambda b, _p: self._populate_track_picker("sub") if b.get_active() else None,
+            lambda b, _p: self._populate_subs_popover() if b.get_active() else None,
         )
         controls.append(self._subs_btn)
 
@@ -704,6 +704,84 @@ class PlaybackPage(Adw.NavigationPage):
 
         self._volume_timer = GLib.timeout_add(1500, _hide)
         self._show_osd()
+
+    def _populate_subs_popover(self) -> None:
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+
+        # Reuse the regular track picker for the track list.
+        listbox = Gtk.ListBox()
+        listbox.add_css_class("couch-track-picker")
+        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        self._fill_track_list(listbox, "sub")
+        outer.append(listbox)
+
+        # Plus a subtitle-size slider at the bottom.
+        sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL,
+                            margin_top=4, margin_bottom=4)
+        outer.append(sep)
+        scale_label = Gtk.Label(label="Subtitle size", xalign=0.0,
+                                margin_start=14, margin_end=14,
+                                margin_top=6)
+        scale_label.add_css_class("dim-label")
+        outer.append(scale_label)
+
+        scale = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL, 0.5, 2.5, 0.05,
+        )
+        scale.set_margin_start(14)
+        scale.set_margin_end(14)
+        scale.set_margin_bottom(6)
+        scale.set_size_request(220, -1)
+        for v, label in [(0.75, "S"), (1.0, "M"), (1.5, "L"), (2.0, "XL")]:
+            scale.add_mark(v, Gtk.PositionType.BOTTOM, label)
+        try:
+            current = float((self._mpv and self._mpv["sub-scale"]) or 1.0)
+        except Exception:
+            current = 1.0
+        scale.set_value(current)
+        scale.connect("value-changed", self._on_sub_scale_changed)
+        outer.append(scale)
+
+        self._subs_popover.set_child(outer)
+
+    def _on_sub_scale_changed(self, scale: Gtk.Scale) -> None:
+        if self._mpv is None:
+            return
+        try:
+            self._mpv["sub-scale"] = scale.get_value()
+        except Exception as exc:
+            debug.exception("set sub-scale failed", exc)
+
+    def _fill_track_list(self, listbox: Gtk.ListBox, kind: str) -> None:
+        if self._mpv is None:
+            row = Gtk.ListBoxRow()
+            row.set_child(Gtk.Label(label="No tracks", margin_top=12,
+                                    margin_bottom=12, margin_start=18,
+                                    margin_end=18))
+            row.set_activatable(False)
+            listbox.append(row)
+            return
+        try:
+            tracks = list(self._mpv.track_list or [])
+        except Exception as exc:
+            debug.exception("read track-list failed", exc)
+            tracks = []
+        if kind == "sub":
+            self._append_track_row(listbox, "Off", -1, kind, selected=False)
+        for t in tracks:
+            if t.get("type") != kind:
+                continue
+            label_parts: list[str] = []
+            if t.get("title"):
+                label_parts.append(str(t["title"]))
+            if t.get("lang"):
+                label_parts.append(f"({t['lang']})")
+            if not label_parts:
+                label_parts.append(f"Track {t.get('id', '?')}")
+            self._append_track_row(
+                listbox, " ".join(label_parts), int(t.get("id", 0)),
+                kind, selected=bool(t.get("selected")),
+            )
 
     def _populate_track_picker(self, kind: str) -> None:
         """``kind`` is 'audio' or 'sub'."""

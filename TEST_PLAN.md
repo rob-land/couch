@@ -88,7 +88,57 @@ care about.
       (e.g., toggle wifi). Rails should show "Couldn't load — tap
       to retry" instead of staying as skeletons. Tapping retries.
 
-## Known VM-only quirks (not bugs)
+## Second auto-pilot pass
+
+### Window chrome / layout
+
+- [ ] No "X" close button in the upper right of any page (settings,
+      detail, library, search). Dialogs still have their close.
+- [ ] Home page has no Adw.HeaderBar — the search/library/profile/
+      settings buttons live as a slim row above the rails.
+
+### Episode tiles
+
+- [ ] An episode in Continue Watching shows the show name as the
+      primary label and "S01E04 · Episode Title" as the subtitle.
+      Search results for an episode show the same.
+
+### Detail page
+
+- [ ] Mark Watched button on the detail page flips the local
+      watched state, toasts "Marked as watched", and the item moves
+      out of Continue Watching after a home reload. Mark Unwatched
+      reverses it.
+
+### Settings → Appearance
+
+- [ ] Display Size combo row offers Small / Default / Large /
+      Extra Large; selecting one rescales the global font size live
+      and persists across launches.
+
+### Search empty state
+
+- [ ] "Type to search" label is centered and small, not stretched
+      to the size of a tile.
+
+### Setup
+
+- [ ] Fresh install: Done lights up after creating a profile even
+      if no source is added. A "Skip — set up sources later" link
+      appears below the main buttons.
+
+### Home empty state
+
+- [ ] If you sign out of every source on a fresh profile, home
+      flips to an Adw.StatusPage with an "Open Settings" button.
+
+### Auto-play next
+
+- [ ] Finishing an episode pops a fullscreen Up Next overlay with a
+      10-second countdown. Cancel exits to home; Play now starts the
+      next episode immediately. Letting the timer run does the same.
+
+
 
 - Diagonal-tear / shutter scanline artifact during playback on
   this VM (Mesa/Zink can't bind a pdev). Hardware target won't hit.

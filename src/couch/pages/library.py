@@ -22,6 +22,13 @@ _TABS = [
 ]
 
 
+_SORT_KEYS = [
+    ("default", "Recently added", None),
+    ("alpha", "A — Z", lambda it: (it.title or "").lower()),
+    ("year", "Newest first", lambda it: -(it.year or 0)),
+]
+
+
 class LibraryPage(Adw.NavigationPage):
     __gtype_name__ = "CouchLibraryPage"
 
@@ -54,7 +61,9 @@ class LibraryPage(Adw.NavigationPage):
         self._grids: dict[ContentType, Gtk.FlowBox] = {}
         self._items: dict[ContentType, list[MediaItem]] = {}
         self._source_filter: dict[ContentType, str | None] = {}
+        self._sort_key: dict[ContentType, str] = {}
         self._chip_rows: dict[ContentType, Gtk.Box] = {}
+        self._filter_rows: dict[ContentType, Gtk.Box] = {}
 
         for label, ctype in _TABS:
             scroller = Gtk.ScrolledWindow()
@@ -67,11 +76,48 @@ class LibraryPage(Adw.NavigationPage):
             outer.set_margin_end(48)
             scroller.set_child(outer)
 
+            filter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                                 spacing=12)
+            outer.append(filter_row)
+            self._filter_rows[ctype] = filter_row
+
             chip_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
                                spacing=8)
             chip_row.set_visible(False)
-            outer.append(chip_row)
+            chip_row.set_hexpand(True)
+            filter_row.append(chip_row)
             self._chip_rows[ctype] = chip_row
+
+            sort_btn = Gtk.MenuButton(
+                label=_SORT_KEYS[0][1],
+                halign=Gtk.Align.END,
+            )
+            sort_btn.add_css_class("flat")
+            sort_btn.add_css_class("pill")
+            sort_btn.set_tooltip_text("Sort")
+            sort_popover = Gtk.Popover()
+            sort_btn.set_popover(sort_popover)
+
+            sort_list = Gtk.ListBox()
+            sort_list.set_selection_mode(Gtk.SelectionMode.NONE)
+            sort_list.add_css_class("couch-track-picker")
+            for key, label, _ in _SORT_KEYS:
+                row = Gtk.ListBoxRow()
+                row.add_css_class("couch-track-row")
+                row.set_child(Gtk.Label(label=label, xalign=0.0,
+                                        margin_top=10, margin_bottom=10,
+                                        margin_start=14, margin_end=14))
+                click = Gtk.GestureClick()
+                click.connect(
+                    "released",
+                    lambda *_, c=ctype, k=key, b=sort_btn, lbl=label,
+                    p=sort_popover: self._set_sort(c, k, b, lbl, p),
+                )
+                row.add_controller(click)
+                sort_list.append(row)
+            sort_popover.set_child(sort_list)
+            filter_row.append(sort_btn)
+            self._sort_key[ctype] = "default"
 
             grid = Gtk.FlowBox()
             grid.set_max_children_per_line(8)
@@ -153,6 +199,14 @@ class LibraryPage(Adw.NavigationPage):
         self._source_filter[ctype] = target
         self._render_grid(ctype)
 
+    def _set_sort(self, ctype: ContentType, key: str,
+                  btn: Gtk.MenuButton, label: str,
+                  popover: Gtk.Popover) -> None:
+        self._sort_key[ctype] = key
+        btn.set_label(label)
+        popover.popdown()
+        self._render_grid(ctype)
+
     def _render_grid(self, ctype: ContentType) -> None:
         grid = self._grids[ctype]
         child = grid.get_first_child()
@@ -165,6 +219,12 @@ class LibraryPage(Adw.NavigationPage):
         target = self._source_filter[ctype]
         if target is not None:
             items = [it for it in items if it.provider_id == target]
+
+        sort_key = self._sort_key.get(ctype, "default")
+        for k, _label, fn in _SORT_KEYS:
+            if k == sort_key and fn is not None:
+                items = sorted(items, key=fn)
+                break
 
         if not items:
             empty = Gtk.Label(label="No items in this section yet.")

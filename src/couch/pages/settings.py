@@ -87,6 +87,24 @@ class SettingsPage(Adw.NavigationPage):
         )
         appearance_group.add(size_row)
 
+        privacy_group = Adw.PreferencesGroup(title="Privacy")
+        self._page.add(privacy_group)
+        clear_search_row = Adw.ActionRow(
+            title="Clear search history",
+            subtitle="Forgets recent search queries for the active profile",
+        )
+        clear_search_row.set_activatable(active_profile is not None)
+        clear_search_btn = Gtk.Button(label="Clear")
+        clear_search_btn.add_css_class("flat")
+        clear_search_btn.set_valign(Gtk.Align.CENTER)
+        clear_search_btn.set_sensitive(active_profile is not None)
+        clear_search_btn.connect(
+            "clicked",
+            lambda *_: self._clear_search_history(),
+        )
+        clear_search_row.add_suffix(clear_search_btn)
+        privacy_group.add(clear_search_row)
+
         about_group = Adw.PreferencesGroup(title="About")
         self._page.add(about_group)
         about_row = Adw.ActionRow(
@@ -240,6 +258,14 @@ class SettingsPage(Adw.NavigationPage):
             row.set_activatable_widget(btn)
             self._sources_group.add(row)
             self._source_rows.append(row)
+
+    def _clear_search_history(self) -> None:
+        if self._active is None:
+            return
+        # The setting is stored as JSON; a missing key reads as empty,
+        # so writing "[]" effectively clears it without a delete API.
+        from .. import db
+        db.set_setting(f"search.recent.{self._active.id}", db.to_json([]))
 
     def _on_display_size(self, size: str) -> None:
         win = self.get_root()
