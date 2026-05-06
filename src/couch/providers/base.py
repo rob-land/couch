@@ -145,6 +145,14 @@ class MediaProvider(abc.ABC):
         """
         return None
 
+    async def get_recently_added(
+        self, credentials: dict[str, Any] | None,
+        max_content_rating_index: int | None = None,
+        limit: int = 24,
+    ) -> list[MediaItem]:
+        """Items added to the user's libraries recently. Default: empty."""
+        return []
+
     async def close(self) -> None:
         """Release any pooled clients. Default: no-op."""
         return None

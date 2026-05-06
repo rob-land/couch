@@ -64,6 +64,7 @@ class CouchApplication(Adw.Application):
 
     def do_activate(self):
         self._load_css()
+        self._apply_color_scheme()
         start_async_loop()
         win = self.props.active_window
         if win is None:
@@ -71,6 +72,20 @@ class CouchApplication(Adw.Application):
         if self._kiosk:
             win.fullscreen()
         win.present()
+
+    def _apply_color_scheme(self) -> None:
+        # Default to dark on TV; persisted setting can override to
+        # light or follow-system.
+        from . import db
+        db.init()
+        scheme = db.get_setting("appearance.color_scheme") or "dark"
+        sm = Adw.StyleManager.get_default()
+        if scheme == "dark":
+            sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        elif scheme == "light":
+            sm.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
+        else:
+            sm.set_color_scheme(Adw.ColorScheme.PREFER_DARK)
 
     def do_shutdown(self):
         stop_async_loop()

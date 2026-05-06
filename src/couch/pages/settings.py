@@ -24,6 +24,13 @@ _SIZE_LABELS = [
 ]
 
 
+_COLOR_SCHEMES = [
+    ("dark", "Dark"),
+    ("light", "Light"),
+    ("system", "Follow system"),
+]
+
+
 class SettingsPage(Adw.NavigationPage):
     __gtype_name__ = "CouchSettingsPage"
 
@@ -86,6 +93,22 @@ class SettingsPage(Adw.NavigationPage):
             lambda r, _p: self._on_display_size(_SIZE_LABELS[r.get_selected()][0]),
         )
         appearance_group.add(size_row)
+
+        scheme_row = Adw.ComboRow(title="Color Scheme")
+        scheme_model = Gtk.StringList.new(
+            [label for _, label in _COLOR_SCHEMES]
+        )
+        scheme_row.set_model(scheme_model)
+        current_scheme = db.get_setting("appearance.color_scheme") or "dark"
+        for i, (key, _) in enumerate(_COLOR_SCHEMES):
+            if key == current_scheme:
+                scheme_row.set_selected(i)
+                break
+        scheme_row.connect(
+            "notify::selected",
+            lambda r, _p: self._on_color_scheme(_COLOR_SCHEMES[r.get_selected()][0]),
+        )
+        appearance_group.add(scheme_row)
 
         privacy_group = Adw.PreferencesGroup(title="Privacy")
         self._page.add(privacy_group)
@@ -271,6 +294,16 @@ class SettingsPage(Adw.NavigationPage):
             row.set_activatable_widget(btn)
             self._sources_group.add(row)
             self._source_rows.append(row)
+
+    def _on_color_scheme(self, scheme: str) -> None:
+        db.set_setting("appearance.color_scheme", scheme)
+        sm = Adw.StyleManager.get_default()
+        if scheme == "dark":
+            sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        elif scheme == "light":
+            sm.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
+        else:
+            sm.set_color_scheme(Adw.ColorScheme.PREFER_DARK)
 
     def _clear_search_history(self) -> None:
         if self._active is None:

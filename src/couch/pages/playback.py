@@ -14,7 +14,7 @@ from typing import Callable
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from .. import async_loop, debug, input as input_
+from .. import async_loop, db, debug, input as input_
 from ..models import ContentType, MediaItem, StreamInfo
 from ..profile import Profile, ProfileManager
 from ..source_manager import SourceManager
@@ -361,6 +361,16 @@ class PlaybackPage(Adw.NavigationPage):
             self._show_message(f"Couldn't start mpv: {exc}")
             return False
         debug.log("playback: mpv constructed")
+
+        # Restore persisted volume so the user's last setting carries
+        # over. Stored as a string; absence falls back to mpv's
+        # default (100).
+        saved = db.get_setting("playback.volume")
+        if saved:
+            try:
+                self._mpv.volume = float(saved)
+            except Exception as exc:
+                debug.exception("restore volume failed", exc)
 
         self._mpv.observe_property("time-pos", self._on_time_pos)
         self._mpv.observe_property("duration", self._on_duration)
@@ -713,6 +723,7 @@ class PlaybackPage(Adw.NavigationPage):
         except Exception as exc:
             debug.exception("set volume failed", exc)
             return
+        db.set_setting("playback.volume", str(new_vol))
         self._show_volume(int(new_vol))
 
     def _toggle_mute(self) -> None:

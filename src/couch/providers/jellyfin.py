@@ -473,6 +473,29 @@ class JellyfinProvider(MediaProvider):
         )
         return [self._make_item(it) for it in (data or {}).get("Items", [])]
 
+    async def get_recently_added(
+        self, credentials: dict[str, Any] | None,
+        max_content_rating_index: int | None = None,
+        limit: int = 24,
+    ) -> list[MediaItem]:
+        user_id = self._user_id(credentials)
+        params = {
+            "Limit": limit,
+            "Fields": _INCLUDE_FIELDS,
+            "IncludeItemTypes": "Movie,Series,Episode,MusicAlbum",
+        }
+        try:
+            data = await self._get(
+                f"/Users/{user_id}/Items/Latest",
+                credentials, params=params,
+            )
+        except ProviderError:
+            return []
+        # /Latest returns a flat list (not wrapped in {"Items": [...]}).
+        if isinstance(data, list):
+            return [self._make_item(it) for it in data]
+        return [self._make_item(it) for it in (data or {}).get("Items", [])]
+
     async def get_next_episode(
         self, item: MediaItem, credentials: dict[str, Any] | None,
     ) -> MediaItem | None:

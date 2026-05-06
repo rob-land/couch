@@ -259,6 +259,15 @@ class HomePage(Adw.NavigationPage):
         self._rails_box.append(self._watchlist_rail)
         self._rails.append(self._watchlist_rail)
 
+        recently_added = CouchRail(
+            "Recently Added",
+            orientation="poster",
+            loader=lambda: self._agg.recently_added(self._profile, limit=24),
+        )
+        recently_added.connect("item-activated", self._forward)
+        self._rails_box.append(recently_added)
+        self._rails.append(recently_added)
+
         for ctype, title in [
             (ContentType.MOVIE, "Movies"),
             (ContentType.SHOW, "Shows"),

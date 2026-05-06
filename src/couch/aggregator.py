@@ -154,3 +154,11 @@ class ContentAggregator:
             profile, Capability.SEARCH,
             lambda p, c: p.search(query, c),
         )
+
+    async def recently_added(self, profile: Profile,
+                             limit: int = 24) -> list[MediaItem]:
+        items = await self._gather(
+            profile, Capability.MOVIES,  # any provider that lists items
+            lambda p, c: p.get_recently_added(c, limit=limit),
+        )
+        return items[:limit]
