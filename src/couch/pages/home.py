@@ -58,6 +58,7 @@ class HomePage(Adw.NavigationPage):
 
         header = Adw.HeaderBar()
         header.set_show_end_title_buttons(False)
+        header.set_show_start_title_buttons(False)
         header.set_title_widget(Adw.WindowTitle.new("Couch", profile.name))
         toolbar.add_top_bar(header)
 

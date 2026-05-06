@@ -38,6 +38,8 @@ class SearchPage(Adw.NavigationPage):
         toolbar = Adw.ToolbarView()
         self.set_child(toolbar)
         header = Adw.HeaderBar()
+        header.set_show_end_title_buttons(False)
+        header.set_show_start_title_buttons(False)
         toolbar.add_top_bar(header)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -62,10 +64,24 @@ class SearchPage(Adw.NavigationPage):
         outer.append(self._recents_box)
         self._refresh_recents()
 
+        # Stack toggles between status and results so the empty-state
+        # label doesn't get stretched by the FlowBox's homogeneous
+        # layout.
+        self._stack = Gtk.Stack()
+        self._stack.set_vexpand(True)
+        outer.append(self._stack)
+
+        self._status = Gtk.Label(label="Type to search.")
+        self._status.add_css_class("title-3")
+        self._status.set_valign(Gtk.Align.START)
+        self._status.set_halign(Gtk.Align.CENTER)
+        self._status.set_margin_top(48)
+        self._stack.add_named(self._status, "status")
+
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroller.set_vexpand(True)
-        outer.append(scroller)
+        self._stack.add_named(scroller, "results")
 
         self._grid = Gtk.FlowBox()
         self._grid.set_max_children_per_line(8)
@@ -74,10 +90,7 @@ class SearchPage(Adw.NavigationPage):
         self._grid.set_homogeneous(True)
         scroller.set_child(self._grid)
 
-        self._status = Gtk.Label(label="Type to search.")
-        self._status.add_css_class("title-3")
-        self._status.set_margin_top(48)
-        self._grid.append(self._status)
+        self._stack.set_visible_child_name("status")
 
         input_.attach(self, self._on_action)
 
@@ -114,15 +127,8 @@ class SearchPage(Adw.NavigationPage):
         return False
 
     def _show_status(self, text: str) -> None:
-        child = self._grid.get_first_child()
-        while child is not None:
-            nxt = child.get_next_sibling()
-            self._grid.remove(child)
-            child = nxt
-        self._status = Gtk.Label(label=text)
-        self._status.add_css_class("title-3")
-        self._status.set_margin_top(48)
-        self._grid.append(self._status)
+        self._status.set_label(text)
+        self._stack.set_visible_child_name("status")
 
     def _on_results(self, token: int, items: list[MediaItem]) -> None:
         if token != self._inflight_token:
@@ -143,6 +149,7 @@ class SearchPage(Adw.NavigationPage):
             tile.connect("activated-item",
                          lambda _t, item: self.emit("item-activated", item))
             self._grid.append(tile)
+        self._stack.set_visible_child_name("results")
 
     def _on_action(self, action: input_.Action) -> bool:
         return False

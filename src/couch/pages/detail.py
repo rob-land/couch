@@ -64,7 +64,10 @@ class DetailPage(Adw.NavigationPage):
 
         toolbar = Adw.ToolbarView()
         self._toasts.set_child(toolbar)
-        toolbar.add_top_bar(Adw.HeaderBar())
+        header = Adw.HeaderBar()
+        header.set_show_end_title_buttons(False)
+        header.set_show_start_title_buttons(False)
+        toolbar.add_top_bar(header)
 
         scroller = Gtk.ScrolledWindow()
         toolbar.set_content(scroller)

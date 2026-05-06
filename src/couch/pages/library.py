@@ -39,6 +39,8 @@ class LibraryPage(Adw.NavigationPage):
         self.set_child(toolbar)
 
         header = Adw.HeaderBar()
+        header.set_show_end_title_buttons(False)
+        header.set_show_start_title_buttons(False)
         toolbar.add_top_bar(header)
 
         switcher = Adw.ViewSwitcher()

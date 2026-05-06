@@ -43,7 +43,10 @@ class SettingsPage(Adw.NavigationPage):
 
         toolbar = Adw.ToolbarView()
         self.set_child(toolbar)
-        toolbar.add_top_bar(Adw.HeaderBar())
+        header = Adw.HeaderBar()
+        header.set_show_end_title_buttons(False)
+        header.set_show_start_title_buttons(False)
+        toolbar.add_top_bar(header)
 
         self._page = Adw.PreferencesPage()
         toolbar.set_content(self._page)
