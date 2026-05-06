@@ -1,4 +1,8 @@
-"""Library page — flat grid of items, switchable by content type."""
+"""Library page — flat grid of items, switchable by content type.
+
+Each tab has a per-source chip filter so users with multiple
+configured sources can scope the grid to one of them.
+"""
 
 from __future__ import annotations
 
@@ -46,11 +50,27 @@ class LibraryPage(Adw.NavigationPage):
         toolbar.set_content(stack)
 
         self._grids: dict[ContentType, Gtk.FlowBox] = {}
-        self._scroller: dict[ContentType, Gtk.ScrolledWindow] = {}
+        self._items: dict[ContentType, list[MediaItem]] = {}
+        self._source_filter: dict[ContentType, str | None] = {}
+        self._chip_rows: dict[ContentType, Gtk.Box] = {}
 
         for label, ctype in _TABS:
             scroller = Gtk.ScrolledWindow()
             scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            outer.set_margin_top(16)
+            outer.set_margin_bottom(48)
+            outer.set_margin_start(48)
+            outer.set_margin_end(48)
+            scroller.set_child(outer)
+
+            chip_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                               spacing=8)
+            chip_row.set_visible(False)
+            outer.append(chip_row)
+            self._chip_rows[ctype] = chip_row
+
             grid = Gtk.FlowBox()
             grid.set_max_children_per_line(8)
             grid.set_min_children_per_line(2)
@@ -58,14 +78,12 @@ class LibraryPage(Adw.NavigationPage):
             grid.set_homogeneous(True)
             grid.set_row_spacing(8)
             grid.set_column_spacing(8)
-            grid.set_margin_top(16)
-            grid.set_margin_bottom(48)
-            grid.set_margin_start(48)
-            grid.set_margin_end(48)
-            scroller.set_child(grid)
+            outer.append(grid)
+
             stack.add_titled(scroller, ctype.value, label)
             self._grids[ctype] = grid
-            self._scroller[ctype] = scroller
+            self._items[ctype] = []
+            self._source_filter[ctype] = None
 
             for _ in range(8):
                 grid.append(CouchSkeletonTile(orientation="poster"))
@@ -81,12 +99,71 @@ class LibraryPage(Adw.NavigationPage):
                              on_result=lambda items, c=ctype: self._on_items(c, items))
 
     def _on_items(self, ctype: ContentType, items: list[MediaItem]) -> None:
+        self._items[ctype] = items
+        self._build_chip_row(ctype, items)
+        self._render_grid(ctype)
+
+    def _build_chip_row(self, ctype: ContentType,
+                        items: list[MediaItem]) -> None:
+        chip_row = self._chip_rows[ctype]
+        child = chip_row.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            chip_row.remove(child)
+            child = nxt
+
+        provider_ids = sorted({it.provider_id for it in items if it.provider_id})
+        if len(provider_ids) < 2:
+            chip_row.set_visible(False)
+            return
+
+        chip_row.set_visible(True)
+        self._chip_buttons: dict[tuple[ContentType, str | None], Gtk.Button] = (
+            getattr(self, "_chip_buttons", {})
+        )
+
+        def _make_chip(label: str, target: str | None) -> Gtk.Button:
+            btn = Gtk.ToggleButton(label=label)
+            btn.add_css_class("pill")
+            btn.set_active(self._source_filter[ctype] == target)
+            btn.connect("toggled",
+                        lambda b, t=target: self._on_chip_toggled(ctype, b, t))
+            self._chip_buttons[(ctype, target)] = btn
+            return btn
+
+        chip_row.append(_make_chip("All sources", None))
+        for pid in provider_ids:
+            cfg = self._agg.sources.config(pid)
+            display = cfg.display_name if cfg else pid
+            chip_row.append(_make_chip(display, pid))
+
+    def _on_chip_toggled(self, ctype: ContentType, btn: Gtk.ToggleButton,
+                         target: str | None) -> None:
+        if not btn.get_active():
+            # Don't allow deselecting the active chip — toggle re-enables it.
+            if self._source_filter[ctype] == target:
+                btn.set_active(True)
+            return
+        # Deactivate all other chips for this content type.
+        for (ct, t), other in self._chip_buttons.items():
+            if ct == ctype and t != target and other.get_active():
+                other.set_active(False)
+        self._source_filter[ctype] = target
+        self._render_grid(ctype)
+
+    def _render_grid(self, ctype: ContentType) -> None:
         grid = self._grids[ctype]
         child = grid.get_first_child()
         while child is not None:
             nxt = child.get_next_sibling()
             grid.remove(child)
             child = nxt
+
+        items = self._items[ctype]
+        target = self._source_filter[ctype]
+        if target is not None:
+            items = [it for it in items if it.provider_id == target]
+
         if not items:
             empty = Gtk.Label(label="No items in this section yet.")
             empty.add_css_class("title-3")

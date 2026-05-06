@@ -53,6 +53,8 @@ class PlaybackPage(Adw.NavigationPage):
         self._mpv_widget: Gtk.Widget | None = None
         self._osd_timer: int = 0
         self._progress_timer: int = 0
+        self._sleep_timer: int = 0
+        self._sleep_at_monotonic: float | None = None
         self._duration: float | None = None
         self._position: float = 0.0
         self._scrubbing: bool = False
@@ -166,6 +168,19 @@ class PlaybackPage(Adw.NavigationPage):
             lambda b, _p: self._populate_track_picker("audio") if b.get_active() else None,
         )
         controls.append(self._audio_btn)
+
+        self._sleep_btn = Gtk.MenuButton(
+            icon_name="alarm-symbolic",
+        )
+        self._sleep_btn.add_css_class("circular")
+        self._sleep_btn.set_tooltip_text("Sleep timer")
+        self._sleep_popover = Gtk.Popover()
+        self._sleep_btn.set_popover(self._sleep_popover)
+        self._sleep_btn.connect(
+            "notify::active",
+            lambda b, _p: self._populate_sleep_picker() if b.get_active() else None,
+        )
+        controls.append(self._sleep_btn)
 
         self._subs_btn = Gtk.MenuButton(
             icon_name="media-view-subtitles-symbolic",
@@ -444,6 +459,9 @@ class PlaybackPage(Adw.NavigationPage):
         if self._progress_timer:
             GLib.source_remove(self._progress_timer)
             self._progress_timer = 0
+        if self._sleep_timer:
+            GLib.source_remove(self._sleep_timer)
+            self._sleep_timer = 0
         self.emit("exit-playback")
 
     def _show_message(self, message: str) -> None:
@@ -600,6 +618,78 @@ class PlaybackPage(Adw.NavigationPage):
         click.connect("released", lambda *_: _activate())
         row.add_controller(click)
         listbox.append(row)
+
+    def _populate_sleep_picker(self) -> None:
+        listbox = Gtk.ListBox()
+        listbox.add_css_class("couch-track-picker")
+        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+
+        if self._sleep_timer:
+            self._append_sleep_row(listbox, "Cancel sleep timer", 0)
+        for label, minutes in [
+            ("End of episode/movie", -1),
+            ("15 minutes", 15),
+            ("30 minutes", 30),
+            ("60 minutes", 60),
+            ("90 minutes", 90),
+        ]:
+            self._append_sleep_row(listbox, label, minutes)
+
+        self._sleep_popover.set_child(listbox)
+
+    def _append_sleep_row(self, listbox: Gtk.ListBox, label: str,
+                          minutes: int) -> None:
+        row = Gtk.ListBoxRow()
+        row.add_css_class("couch-track-row")
+        lbl = Gtk.Label(label=label, xalign=0.0,
+                        margin_top=10, margin_bottom=10,
+                        margin_start=14, margin_end=14)
+        row.set_child(lbl)
+        click = Gtk.GestureClick()
+        click.connect("released", lambda *_: self._set_sleep(minutes))
+        row.add_controller(click)
+        listbox.append(row)
+
+    def _set_sleep(self, minutes: int) -> None:
+        if self._sleep_timer:
+            GLib.source_remove(self._sleep_timer)
+            self._sleep_timer = 0
+            self._sleep_at_monotonic = None
+        if minutes == 0:
+            self._toast_volume("Sleep timer cancelled")
+            self._sleep_popover.popdown()
+            return
+        if minutes == -1:
+            # End of file: handled by _on_eof natively, just nudge user.
+            self._toast_volume("Sleep at end of program")
+            self._sleep_popover.popdown()
+            return
+        self._sleep_at_monotonic = time.monotonic() + minutes * 60
+        self._sleep_timer = GLib.timeout_add_seconds(
+            minutes * 60, self._on_sleep_fired,
+        )
+        self._toast_volume(f"Sleep in {minutes} min")
+        self._sleep_popover.popdown()
+
+    def _on_sleep_fired(self) -> bool:
+        self._sleep_timer = 0
+        self._exit()
+        return False
+
+    def _toast_volume(self, msg: str) -> None:
+        # Reuse the volume label as a generic transient toast.
+        self._volume_label.set_label(msg)
+        self._volume_label.set_visible(True)
+        if self._volume_timer:
+            GLib.source_remove(self._volume_timer)
+
+        def _hide():
+            self._volume_label.set_visible(False)
+            self._volume_timer = 0
+            return False
+
+        self._volume_timer = GLib.timeout_add(2000, _hide)
+        self._show_osd()
 
     def _select_track(self, kind: str, track_id: int) -> None:
         if self._mpv is None:
