@@ -112,6 +112,23 @@ class SettingsPage(Adw.NavigationPage):
 
         playback_group = Adw.PreferencesGroup(title="Playback")
         self._page.add(playback_group)
+
+        autoplay_row = Adw.SwitchRow(
+            title="Auto-play next episode",
+            subtitle="Show an Up Next overlay at the end of an episode",
+        )
+        autoplay_row.set_active(
+            (db.get_setting("playback.autoplay_next") or "1") != "0"
+        )
+        autoplay_row.connect(
+            "notify::active",
+            lambda r, _p: db.set_setting(
+                "playback.autoplay_next",
+                "1" if r.get_active() else "0",
+            ),
+        )
+        playback_group.add(autoplay_row)
+
         slang_row = Adw.EntryRow(title="Auto-load subtitles (language)")
         slang_row.set_text(db.get_setting("playback.slang") or "")
         slang_row.connect(

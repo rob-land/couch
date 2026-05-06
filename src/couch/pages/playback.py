@@ -562,6 +562,11 @@ class PlaybackPage(Adw.NavigationPage):
         if self._item.content_type is not ContentType.EPISODE:
             self._exit()
             return False
+        # Respect the user's preference: when auto-play next is off,
+        # exit to the previous screen rather than popping the overlay.
+        if (db.get_setting("playback.autoplay_next") or "1") == "0":
+            self._exit()
+            return False
         cfg = self._sources.config(self._item.provider_id)
         if cfg is None:
             self._exit()
@@ -843,7 +848,7 @@ class PlaybackPage(Adw.NavigationPage):
     # ------------------------------------------------------------------
 
     def _on_action(self, action: input_.Action) -> bool:
-        if action is input_.Action.BACK:
+        if action is input_.Action.BACK or action is input_.Action.HOME:
             self._exit()
             return True
         if action is input_.Action.OK or action is input_.Action.PLAY_PAUSE:
