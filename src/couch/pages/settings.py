@@ -133,6 +133,19 @@ class SettingsPage(Adw.NavigationPage):
         )
         about_group.add(shortcuts_row)
 
+        quit_row = Adw.ActionRow(
+            title="Quit",
+            subtitle="Closes Couch",
+        )
+        quit_row.set_activatable(True)
+        quit_row.add_suffix(Gtk.Image.new_from_icon_name(
+            "application-exit-symbolic"))
+        quit_row.connect(
+            "activated",
+            lambda *_: self.activate_action("app.quit", None),
+        )
+        about_group.add(quit_row)
+
         sources.connect("sources-changed", lambda *_: self._refresh_sources())
         profiles.connect("profiles-changed", lambda *_: self._refresh_profiles())
         self._refresh_sources()

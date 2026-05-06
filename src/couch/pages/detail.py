@@ -346,7 +346,10 @@ class DetailPage(Adw.NavigationPage):
             self._episode_row.append(tile)
 
     def _on_action(self, action: input_.Action) -> bool:
-        if action is input_.Action.PLAY_PAUSE:
+        # PLAY_PAUSE always plays. OK only plays when focus didn't
+        # land on a button — Gtk consumes Enter before bubbling so
+        # this branch only runs when no actionable widget was focused.
+        if action is input_.Action.PLAY_PAUSE or action is input_.Action.OK:
             self.emit("play-requested", self._item)
             return True
         return False
