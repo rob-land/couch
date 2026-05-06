@@ -303,11 +303,20 @@ class DetailPage(Adw.NavigationPage):
 
     def _play_label(self) -> str:
         item = self._item
+        prefix = "Resume" if (item.progress_seconds and item.runtime_seconds) else "Play"
+        # Include season/episode tag for episodes ("Resume S02E04 …").
+        tag = ""
+        if item.content_type is ContentType.EPISODE:
+            s, e = item.season_index, item.episode_index
+            if s is not None and e is not None:
+                tag = f" S{s:02d}E{e:02d}"
+            elif e is not None:
+                tag = f" Ep {e}"
         if item.progress_seconds and item.runtime_seconds:
             remaining = max(0, int(item.runtime_seconds - item.progress_seconds))
             mins, _ = divmod(remaining, 60)
-            return f"Resume — {mins}m left"
-        return "Play"
+            return f"{prefix}{tag} — {mins}m left"
+        return f"{prefix}{tag}"
 
     def _on_backdrop(self, pixbuf) -> None:
         self._set_picture(self._backdrop, pixbuf)

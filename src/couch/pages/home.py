@@ -113,9 +113,10 @@ class HomePage(Adw.NavigationPage):
         self._content_stack = Gtk.Stack()
         toolbar.set_content(self._content_stack)
 
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self._content_stack.add_named(scroller, "rails")
+        self._scroller = Gtk.ScrolledWindow()
+        self._scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._content_stack.add_named(self._scroller, "rails")
+        scroller = self._scroller
 
         self._rails_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
                                   spacing=8)
@@ -208,6 +209,22 @@ class HomePage(Adw.NavigationPage):
 
     def show_toast(self, message: str, *, timeout: int = 4) -> None:
         self._toasts.add_toast(Adw.Toast(title=message, timeout=timeout))
+
+    def save_scroll(self) -> float:
+        adj = self._scroller.get_vadjustment()
+        return adj.get_value() if adj else 0.0
+
+    def restore_scroll(self, value: float) -> None:
+        from gi.repository import GLib
+        # Defer until after the layout has settled; rails populate
+        # asynchronously so the adjustment's upper limit may still be
+        # growing.
+        def _apply():
+            adj = self._scroller.get_vadjustment()
+            if adj is not None:
+                adj.set_value(min(value, max(0.0, adj.get_upper() - adj.get_page_size())))
+            return False
+        GLib.timeout_add(100, _apply)
 
     def _maybe_show_empty(self) -> None:
         # Rails hide themselves when empty; if every rail is invisible,

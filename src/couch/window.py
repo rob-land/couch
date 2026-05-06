@@ -158,13 +158,25 @@ class CouchWindow(Adw.ApplicationWindow):
         active = self.profiles.active
         if active is None:
             return
+        # Stash the home scroll position so popping back lands the
+        # user where they left off in the rails.
+        if self._home_page is not None:
+            self._home_scroll = self._home_page.save_scroll()
         page = DetailPage(item, self.sources, self.profiles,
                           self.watchlist, active)
         page.connect("play-requested",
                      lambda _p, it: self._open_playback(it))
         page.connect("item-activated",
                      lambda _p, it: self._on_item_activated(_p, it))
+        page.connect("hidden",
+                     lambda *_: self._restore_home_scroll())
         self.nav.push(page)
+
+    def _restore_home_scroll(self) -> None:
+        scroll = getattr(self, "_home_scroll", None)
+        if self._home_page is not None and scroll is not None:
+            self._home_page.restore_scroll(scroll)
+            self._home_scroll = None
 
     def _open_playback(self, item: MediaItem) -> None:
         active = self.profiles.active

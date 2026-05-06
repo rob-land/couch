@@ -305,14 +305,30 @@ class PlaybackPage(Adw.NavigationPage):
         if not self._init_mpv():
             return
         debug.log("playback: mpv ready, calling play()")
+        # Set the resume offset BEFORE play() — mpv consumes `start`
+        # as part of the file load, which is more reliable than a
+        # post-play seek that races duration probing.
+        if stream.start_offset:
+            try:
+                self._mpv["start"] = f"{stream.start_offset:.3f}"
+            except Exception as exc:
+                debug.exception("set mpv start failed", exc)
         try:
             self._mpv.play(stream.url)
-            if stream.start_offset:
-                # Seek lazily once mpv knows the duration.
-                self._mpv.observe_property("duration", self._on_duration_first)
+            # Make sure we're not paused (defensive — focus handler
+            # could have flipped pause before video-out came up).
+            try:
+                self._mpv.pause = False
+            except Exception:
+                pass
         except Exception as exc:
             debug.exception("mpv play failed", exc)
             self._show_message(f"Playback error: {exc}")
+            return
+        # Fallback: hide the loading overlay after 5s even if mpv
+        # never reports a frame (covers VOs where neither time-pos
+        # nor video-out-params land quickly).
+        GLib.timeout_add_seconds(5, self._hide_loading)
 
     def _init_mpv(self) -> bool:
         if self._mpv is not None:
@@ -343,6 +359,14 @@ class PlaybackPage(Adw.NavigationPage):
             hwdec="auto-safe",
             config=False,
             terminal=False,
+            # Keep mpv's window on top so the kiosk shell doesn't
+            # cover it. This is the simple fix until we embed via
+            # the render API into a GtkGLArea.
+            ontop=True,
+            keepaspect=True,
+            # Resume seek is set via `start` here when the stream
+            # has an offset (see _on_stream); pre-creating the key
+            # so python-mpv's MPV class accepts it.
         )
         if os.environ.get("WAYLAND_DISPLAY"):
             opts["gpu_context"] = "wayland"
@@ -390,6 +414,11 @@ class PlaybackPage(Adw.NavigationPage):
             return
         self._position = float(value)
         GLib.idle_add(self._update_position)
+        # First playback time event reliably means mpv is rolling,
+        # which is more dependable than video-out-params on software
+        # VOs that may not populate that struct.
+        if self._loading.get_visible():
+            GLib.idle_add(self._hide_loading)
 
     def _on_duration(self, _name, value) -> None:
         if value is None:
@@ -708,7 +737,45 @@ class PlaybackPage(Adw.NavigationPage):
         if action is input_.Action.MUTE:
             self._toggle_mute()
             return True
+        if action is input_.Action.INFO:
+            self._show_stream_info()
+            return True
         return False
+
+    def _show_stream_info(self) -> None:
+        if self._mpv is None:
+            return
+        # Pull a few interesting bits from mpv. Each access can fail
+        # if mpv hasn't populated the property yet — degrade silently.
+        def _safe(getter):
+            try:
+                return getter()
+            except Exception:
+                return None
+
+        params = _safe(lambda: self._mpv["video-out-params"]) or {}
+        w = params.get("w") if isinstance(params, dict) else None
+        h = params.get("h") if isinstance(params, dict) else None
+        v_codec = _safe(lambda: self._mpv["video-codec"])
+        a_codec = _safe(lambda: self._mpv["audio-codec"])
+        bitrate = _safe(lambda: self._mpv["video-bitrate"])
+        file_size = _safe(lambda: self._mpv["file-size"])
+
+        lines = []
+        if w and h:
+            lines.append(f"Resolution: {w}×{h}")
+        if v_codec:
+            lines.append(f"Video: {v_codec}")
+        if a_codec:
+            lines.append(f"Audio: {a_codec}")
+        if bitrate:
+            lines.append(f"Bitrate: {int(bitrate / 1000):,} kbps")
+        if file_size:
+            lines.append(f"File size: {file_size / 1024 / 1024:.0f} MB")
+        if not lines:
+            lines.append("No stream info yet")
+
+        self._toast_volume("\n".join(lines))
 
     # ------------------------------------------------------------------
     # volume + tracks
