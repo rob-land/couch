@@ -142,10 +142,44 @@ class PlaybackPage(Adw.NavigationPage):
         forward_btn.connect("clicked", lambda *_: self._seek_relative(30))
         controls.append(forward_btn)
 
+        self._audio_btn = Gtk.MenuButton(
+            icon_name="audio-volume-high-symbolic",
+        )
+        self._audio_btn.add_css_class("circular")
+        self._audio_btn.set_tooltip_text("Audio track")
+        self._audio_popover = Gtk.Popover()
+        self._audio_btn.set_popover(self._audio_popover)
+        self._audio_btn.connect(
+            "notify::active",
+            lambda b, _p: self._populate_track_picker("audio") if b.get_active() else None,
+        )
+        controls.append(self._audio_btn)
+
+        self._subs_btn = Gtk.MenuButton(
+            icon_name="media-view-subtitles-symbolic",
+        )
+        self._subs_btn.add_css_class("circular")
+        self._subs_btn.set_tooltip_text("Subtitles")
+        self._subs_popover = Gtk.Popover()
+        self._subs_btn.set_popover(self._subs_popover)
+        self._subs_btn.connect(
+            "notify::active",
+            lambda b, _p: self._populate_track_picker("sub") if b.get_active() else None,
+        )
+        controls.append(self._subs_btn)
+
         exit_btn = Gtk.Button(icon_name="window-close-symbolic")
         exit_btn.add_css_class("circular")
         exit_btn.connect("clicked", lambda *_: self._exit())
         controls.append(exit_btn)
+
+        # Transient volume indicator overlaid above the bar; only visible
+        # for ~1.5s after a volume key press.
+        self._volume_label = Gtk.Label()
+        self._volume_label.add_css_class("couch-osd-volume")
+        self._volume_label.set_visible(False)
+        outer.append(self._volume_label)
+        self._volume_timer: int = 0
 
         return outer
 
@@ -428,4 +462,133 @@ class PlaybackPage(Adw.NavigationPage):
         if action is input_.Action.DOWN:
             self._show_osd()
             return True
+        if action is input_.Action.VOLUME_UP:
+            self._adjust_volume(5)
+            return True
+        if action is input_.Action.VOLUME_DOWN:
+            self._adjust_volume(-5)
+            return True
+        if action is input_.Action.MUTE:
+            self._toggle_mute()
+            return True
         return False
+
+    # ------------------------------------------------------------------
+    # volume + tracks
+    # ------------------------------------------------------------------
+
+    def _adjust_volume(self, delta: int) -> None:
+        if self._mpv is None:
+            return
+        try:
+            current = float(self._mpv.volume or 100)
+        except Exception:
+            current = 100.0
+        new_vol = max(0.0, min(150.0, current + delta))
+        try:
+            self._mpv.volume = new_vol
+        except Exception as exc:
+            debug.exception("set volume failed", exc)
+            return
+        self._show_volume(int(new_vol))
+
+    def _toggle_mute(self) -> None:
+        if self._mpv is None:
+            return
+        try:
+            self._mpv.mute = not self._mpv.mute
+            self._show_volume(0 if self._mpv.mute else int(self._mpv.volume or 100))
+        except Exception as exc:
+            debug.exception("toggle mute failed", exc)
+
+    def _show_volume(self, value: int) -> None:
+        self._volume_label.set_label(f"Volume: {value}%")
+        self._volume_label.set_visible(True)
+        if self._volume_timer:
+            GLib.source_remove(self._volume_timer)
+
+        def _hide():
+            self._volume_label.set_visible(False)
+            self._volume_timer = 0
+            return False
+
+        self._volume_timer = GLib.timeout_add(1500, _hide)
+        self._show_osd()
+
+    def _populate_track_picker(self, kind: str) -> None:
+        """``kind`` is 'audio' or 'sub'."""
+        popover = self._audio_popover if kind == "audio" else self._subs_popover
+        listbox = Gtk.ListBox()
+        listbox.add_css_class("couch-track-picker")
+        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+
+        if self._mpv is None:
+            row = Gtk.ListBoxRow()
+            row.set_child(Gtk.Label(label="No tracks", margin_top=12,
+                                    margin_bottom=12, margin_start=18,
+                                    margin_end=18))
+            row.set_activatable(False)
+            listbox.append(row)
+            popover.set_child(listbox)
+            return
+
+        try:
+            tracks = list(self._mpv.track_list or [])
+        except Exception as exc:
+            debug.exception("read track-list failed", exc)
+            tracks = []
+
+        # "Off" row for subtitles.
+        if kind == "sub":
+            self._append_track_row(listbox, "Off", -1, kind, selected=False)
+
+        for t in tracks:
+            if t.get("type") != kind:
+                continue
+            label_parts: list[str] = []
+            if t.get("title"):
+                label_parts.append(str(t["title"]))
+            if t.get("lang"):
+                label_parts.append(f"({t['lang']})")
+            if not label_parts:
+                label_parts.append(f"Track {t.get('id', '?')}")
+            self._append_track_row(
+                listbox, " ".join(label_parts), int(t.get("id", 0)),
+                kind, selected=bool(t.get("selected")),
+            )
+
+        popover.set_child(listbox)
+
+    def _append_track_row(self, listbox: Gtk.ListBox, label: str,
+                          track_id: int, kind: str, *,
+                          selected: bool) -> None:
+        row = Gtk.ListBoxRow()
+        row.add_css_class("couch-track-row")
+        prefix = "● " if selected else "   "
+        lbl = Gtk.Label(label=f"{prefix}{label}", xalign=0.0,
+                        margin_top=10, margin_bottom=10,
+                        margin_start=14, margin_end=14)
+        row.set_child(lbl)
+
+        def _activate():
+            self._select_track(kind, track_id)
+
+        click = Gtk.GestureClick()
+        click.connect("released", lambda *_: _activate())
+        row.add_controller(click)
+        listbox.append(row)
+
+    def _select_track(self, kind: str, track_id: int) -> None:
+        if self._mpv is None:
+            return
+        prop = "aid" if kind == "audio" else "sid"
+        try:
+            if track_id < 0:
+                self._mpv[prop] = "no"
+            else:
+                self._mpv[prop] = str(track_id)
+        except Exception as exc:
+            debug.exception("set track failed", exc)
+        # Close popover.
+        popover = self._audio_popover if kind == "audio" else self._subs_popover
+        popover.popdown()
