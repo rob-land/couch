@@ -8,10 +8,68 @@ ShortcutsWindow help_overlay {
     visible: true;
 
     ShortcutsGroup {
+      title: C_("shortcut window", "Navigation");
+
+      ShortcutsShortcut {
+        accelerator: "Up Down Left Right";
+        title: C_("shortcut window", "Move focus");
+      }
+
+      ShortcutsShortcut {
+        accelerator: "Return";
+        title: C_("shortcut window", "Select / OK");
+      }
+
+      ShortcutsShortcut {
+        accelerator: "Escape BackSpace";
+        title: C_("shortcut window", "Back");
+      }
+
+      ShortcutsShortcut {
+        accelerator: "slash";
+        title: C_("shortcut window", "Search");
+      }
+    }
+
+    ShortcutsGroup {
+      title: C_("shortcut window", "Playback");
+
+      ShortcutsShortcut {
+        accelerator: "space";
+        title: C_("shortcut window", "Play / Pause");
+      }
+
+      ShortcutsShortcut {
+        accelerator: "Left";
+        title: C_("shortcut window", "Seek back 10s");
+      }
+
+      ShortcutsShortcut {
+        accelerator: "Right";
+        title: C_("shortcut window", "Seek forward 30s");
+      }
+
+      ShortcutsShortcut {
+        accelerator: "AudioRaiseVolume";
+        title: C_("shortcut window", "Volume up");
+      }
+
+      ShortcutsShortcut {
+        accelerator: "AudioLowerVolume";
+        title: C_("shortcut window", "Volume down");
+      }
+
+      ShortcutsShortcut {
+        accelerator: "AudioMute";
+        title: C_("shortcut window", "Mute");
+      }
+    }
+
+    ShortcutsGroup {
       title: C_("shortcut window", "General");
 
       ShortcutsShortcut {
-        accelerator: "<ctrl>question";
+        accelerator: "<ctrl>question F1";
         title: C_("shortcut window", "Show keyboard shortcuts");
       }
 

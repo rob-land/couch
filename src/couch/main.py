@@ -43,7 +43,7 @@ class CouchApplication(Adw.Application):
         self.add_action(quit_action)
         self.set_accels_for_action("app.quit", ["<Control>q"])
         self.set_accels_for_action("win.show-help-overlay",
-                                   ["<Control>question"])
+                                   ["<Control>question", "F1", "question"])
 
         self._kiosk = False
 

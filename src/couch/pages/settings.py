@@ -59,10 +59,31 @@ class SettingsPage(Adw.NavigationPage):
 
         about_group = Adw.PreferencesGroup(title="About")
         self._page.add(about_group)
-        about_group.add(Adw.ActionRow(
+        about_row = Adw.ActionRow(
             title="Couch",
             subtitle="Open source 10-foot TV streaming shell",
-        ))
+        )
+        about_row.set_activatable(True)
+        about_row.add_suffix(Gtk.Image.new_from_icon_name(
+            "go-next-symbolic"))
+        about_row.connect(
+            "activated",
+            lambda *_: self.activate_action("app.about", None),
+        )
+        about_group.add(about_row)
+
+        shortcuts_row = Adw.ActionRow(
+            title="Keyboard shortcuts",
+            subtitle="Press F1 or ? anywhere",
+        )
+        shortcuts_row.set_activatable(True)
+        shortcuts_row.add_suffix(Gtk.Image.new_from_icon_name(
+            "go-next-symbolic"))
+        shortcuts_row.connect(
+            "activated",
+            lambda *_: self.activate_action("win.show-help-overlay", None),
+        )
+        about_group.add(shortcuts_row)
 
         sources.connect("sources-changed", lambda *_: self._refresh_sources())
         profiles.connect("profiles-changed", lambda *_: self._refresh_profiles())

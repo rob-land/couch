@@ -72,6 +72,18 @@ class PlaybackPage(Adw.NavigationPage):
         self._video_holder.set_vexpand(True)
         overlay.set_child(self._video_holder)
 
+        # Loading state shown until the first frame lands.
+        self._loading = Adw.StatusPage(
+            title=item.title,
+            description="Starting playback…",
+            icon_name="multimedia-player-symbolic",
+        )
+        self._loading.set_vexpand(True)
+        spinner = Adw.Spinner()
+        spinner.set_size_request(64, 64)
+        self._loading.set_child(spinner)
+        overlay.add_overlay(self._loading)
+
         self._osd = self._build_osd()
         overlay.add_overlay(self._osd)
 
@@ -294,6 +306,7 @@ class PlaybackPage(Adw.NavigationPage):
         self._mpv.observe_property("duration", self._on_duration)
         self._mpv.observe_property("pause", self._on_pause_changed)
         self._mpv.observe_property("eof-reached", self._on_eof)
+        self._mpv.observe_property("video-out-params", self._on_video_out)
 
         self._show_osd()
         return True
@@ -325,6 +338,15 @@ class PlaybackPage(Adw.NavigationPage):
     def _on_eof(self, _name, value) -> None:
         if value:
             GLib.idle_add(self._exit)
+
+    def _on_video_out(self, _name, value) -> None:
+        if value:
+            GLib.idle_add(self._hide_loading)
+
+    def _hide_loading(self) -> bool:
+        if self._loading.get_visible():
+            self._loading.set_visible(False)
+        return False
 
     def _refresh_play_icon(self, paused: bool) -> bool:
         icon = ("media-playback-start-symbolic"
@@ -426,6 +448,7 @@ class PlaybackPage(Adw.NavigationPage):
 
     def _show_message(self, message: str) -> None:
         # Empty the video holder, drop a nice big message in the middle.
+        self._loading.set_visible(False)
         child = self._video_holder.get_first_child()
         while child is not None:
             nxt = child.get_next_sibling()

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from gi.repository import Adw, GObject, Gtk
+from gi.repository import Adw, Gdk, GObject, Gtk
 
 from .. import async_loop, input as input_
 from ..models import ContentType, MediaItem
@@ -57,8 +57,13 @@ class DetailPage(Adw.NavigationPage):
         self._watchlist = watchlist
         self._profile = profile
 
+        # ToastOverlay wraps the toolbar so add/remove watchlist
+        # actions can surface a transient confirmation.
+        self._toasts = Adw.ToastOverlay()
+        self.set_child(self._toasts)
+
         toolbar = Adw.ToolbarView()
-        self.set_child(toolbar)
+        self._toasts.set_child(toolbar)
         toolbar.add_top_bar(Adw.HeaderBar())
 
         scroller = Gtk.ScrolledWindow()
@@ -183,6 +188,11 @@ class DetailPage(Adw.NavigationPage):
 
         input_.attach(self, self._on_action)
 
+        # "+" toggles watchlist for keyboard users.
+        plus_ctrl = Gtk.EventControllerKey()
+        plus_ctrl.connect("key-pressed", self._on_key_pressed)
+        self.add_controller(plus_ctrl)
+
     # ------------------------------------------------------------------
 
     def _build_overview(self, parent: Gtk.Box, text: str) -> None:
@@ -221,11 +231,15 @@ class DetailPage(Adw.NavigationPage):
         )
 
     def _toggle_watchlist(self) -> None:
-        if self._watchlist.contains(self._profile.id, self._item.key):
+        was_on = self._watchlist.contains(self._profile.id, self._item.key)
+        if was_on:
             self._watchlist.remove(self._profile.id, self._item.key)
+            msg = f"Removed “{self._item.title}” from Watchlist"
         else:
             self._watchlist.add(self._profile.id, self._item)
+            msg = f"Added “{self._item.title}” to Watchlist"
         self._refresh_watchlist_btn()
+        self._toasts.add_toast(Adw.Toast(title=msg, timeout=3))
 
     def _refresh_watchlist_btn(self) -> None:
         on_list = self._watchlist.contains(self._profile.id, self._item.key)
@@ -280,5 +294,11 @@ class DetailPage(Adw.NavigationPage):
     def _on_action(self, action: input_.Action) -> bool:
         if action is input_.Action.PLAY_PAUSE:
             self.emit("play-requested", self._item)
+            return True
+        return False
+
+    def _on_key_pressed(self, _ctrl, keyval, _kc, _state) -> bool:
+        if keyval in (Gdk.KEY_plus, Gdk.KEY_KP_Add, Gdk.KEY_w):
+            self._toggle_watchlist()
             return True
         return False

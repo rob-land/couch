@@ -11,7 +11,7 @@ from typing import Callable
 
 from gi.repository import Adw, GObject, Gtk
 
-from .. import input as input_  # noqa: A005 — module name shadow is fine
+from .. import db, input as input_  # noqa: A005 — module name shadow is fine
 from ..profile import Profile, ProfileManager
 from ..widgets.profile_avatar import CouchProfileAvatar
 
@@ -79,10 +79,21 @@ class ProfilePickerPage(Adw.NavigationPage):
             nxt = child.get_next_sibling()
             self._row.remove(child)
             child = nxt
+        last_id = db.get_setting("last_active_profile")
+        focus_target: Gtk.Widget | None = None
         for prof in self._profiles.all_profiles():
-            self._row.append(self._make_tile(prof))
+            tile = self._make_tile(prof)
+            self._row.append(tile)
+            if focus_target is None and (
+                last_id == prof.id or last_id is None
+            ):
+                # Inner button — the FlowBox wraps each child in its own
+                # FlowBoxChild, so focus must land on the actual button.
+                focus_target = tile
         # Trailing "Add" tile.
         self._row.append(self._make_add_tile())
+        if focus_target is not None:
+            focus_target.grab_focus()
 
     def _make_tile(self, prof: Profile) -> Gtk.Widget:
         btn = Gtk.Button()

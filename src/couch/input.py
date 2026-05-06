@@ -32,6 +32,7 @@ class Action(str, Enum):
     MUTE = "mute"
     SEARCH = "search"
     INFO = "info"
+    HELP = "help"
 
 
 # Default keyboard mapping. TV remotes typically emit standard HID keys;
@@ -62,7 +63,11 @@ _DEFAULT_MAP: dict[int, Action] = {
     Gdk.KEY_AudioMute: Action.MUTE,
     Gdk.KEY_Search: Action.SEARCH,
     Gdk.KEY_Find: Action.SEARCH,
+    Gdk.KEY_slash: Action.SEARCH,         # standard "/" shortcut
     Gdk.KEY_Info: Action.INFO,
+    Gdk.KEY_F1: Action.HELP,
+    Gdk.KEY_question: Action.HELP,        # Shift+/ for "?"
+    Gdk.KEY_Help: Action.HELP,
 }
 
 
