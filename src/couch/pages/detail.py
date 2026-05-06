@@ -156,6 +156,16 @@ class DetailPage(Adw.NavigationPage):
         if item.description:
             self._build_overview(content, item.description)
 
+        # Cast / director line. Tucked below the overview where it
+        # doesn't fight for attention; useful for "wait, who plays X?"
+        cast_directors_text = self._cast_line()
+        if cast_directors_text:
+            cd_label = Gtk.Label(label=cast_directors_text, xalign=0.0)
+            cd_label.add_css_class("couch-detail-cast")
+            cd_label.set_wrap(True)
+            cd_label.set_max_width_chars(80)
+            content.append(cd_label)
+
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
                           spacing=16)
         actions.set_margin_top(8)
@@ -176,6 +186,15 @@ class DetailPage(Adw.NavigationPage):
                                     lambda *_: self._toggle_watchlist())
         actions.append(self._watchlist_btn)
         self._refresh_watchlist_btn()
+
+        # Trailer slot — disabled until we have a trailer source
+        # (TMDB / YouTube). Keeps the action row layout stable so the
+        # design intent from CLAUDE.md is visible.
+        trailer_btn = Gtk.Button(label="Trailer")
+        trailer_btn.add_css_class("pill")
+        trailer_btn.set_sensitive(False)
+        trailer_btn.set_tooltip_text("Trailer support coming with TMDB integration")
+        actions.append(trailer_btn)
 
         self._watched_btn = Gtk.Button()
         self._watched_btn.add_css_class("pill")
@@ -277,6 +296,16 @@ class DetailPage(Adw.NavigationPage):
         self._more_btn.set_label(
             "Less" if self._overview_expanded else "More",
         )
+
+    def _cast_line(self) -> str:
+        cast = self._item.extras.get("cast") or []
+        directors = self._item.extras.get("directors") or []
+        parts: list[str] = []
+        if directors:
+            parts.append("Directed by " + ", ".join(directors))
+        if cast:
+            parts.append("With " + ", ".join(cast))
+        return " · ".join(parts)
 
     def _toggle_watchlist(self) -> None:
         was_on = self._watchlist.contains(self._profile.id, self._item)

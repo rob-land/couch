@@ -113,9 +113,10 @@ class CouchTile(Gtk.Button):
         image_loader.fetch(url, self._on_image)
 
     def _badge_text(self) -> str:
-        # The source id is "<provider>-<hex>"; show the provider name.
+        # First letter of the provider name. Easier to scan at TV
+        # distance than a full word, and survives long display names.
         name = self.item.provider_id.split("-", 1)[0]
-        return name.title()
+        return name[:1].upper() if name else "?"
 
     def _primary_label(self) -> str:
         item = self.item

@@ -56,7 +56,7 @@ _TYPE_MAP = {
 _INCLUDE_FIELDS = (
     "PrimaryImageAspectRatio,Overview,UserData,RunTimeTicks,"
     "ProductionYear,OfficialRating,ProviderIds,SeriesId,"
-    "ParentIndexNumber,IndexNumber,SeriesName,Genres"
+    "ParentIndexNumber,IndexNumber,SeriesName,Genres,People"
 )
 
 _LIBRARY_TYPE_FILTER = {
@@ -382,6 +382,16 @@ class JellyfinProvider(MediaProvider):
             series = jf.get("SeriesName") or ""
             if series:
                 extras["series_name"] = series
+        people = jf.get("People") or []
+        if people:
+            cast = [p.get("Name") for p in people
+                    if p.get("Type") == "Actor" and p.get("Name")]
+            directors = [p.get("Name") for p in people
+                         if p.get("Type") == "Director" and p.get("Name")]
+            if cast:
+                extras["cast"] = cast[:8]
+            if directors:
+                extras["directors"] = directors[:3]
         return MediaItem(
             provider_id=self.source_id or self.provider_id,
             provider_item_id=jf["Id"],
