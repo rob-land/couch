@@ -232,11 +232,19 @@ class LibraryPage(Adw.NavigationPage):
             empty.set_margin_top(48)
             grid.append(empty)
             return
+        first_tile = None
         for item in items:
             tile = CouchTile(item, orientation="poster")
             tile.connect("activated-item",
                          lambda _t, it: self.emit("item-activated", it))
             grid.append(tile)
+            if first_tile is None:
+                first_tile = tile
+        # Focus the first tile so D-pad navigation just works as soon
+        # as items appear.
+        if first_tile is not None:
+            from gi.repository import GLib
+            GLib.idle_add(lambda t=first_tile: (t.grab_focus(), False)[1])
 
     def _on_action(self, action: input_.Action) -> bool:
         return False

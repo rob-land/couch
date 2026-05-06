@@ -87,9 +87,9 @@ class SearchPage(Adw.NavigationPage):
         outer.append(self._recents_box)
         self._refresh_recents()
 
-        # Stack toggles between status and results so the empty-state
-        # label doesn't get stretched by the FlowBox's homogeneous
-        # layout.
+        # Stack toggles between status, loading spinner, and results
+        # so the empty-state label doesn't get stretched by the
+        # FlowBox's homogeneous layout.
         self._stack = Gtk.Stack()
         self._stack.set_vexpand(True)
         outer.append(self._stack)
@@ -100,6 +100,19 @@ class SearchPage(Adw.NavigationPage):
         self._status.set_halign(Gtk.Align.CENTER)
         self._status.set_margin_top(48)
         self._stack.add_named(self._status, "status")
+
+        # Loading state: spinner + label.
+        loading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        loading.set_valign(Gtk.Align.START)
+        loading.set_halign(Gtk.Align.CENTER)
+        loading.set_margin_top(48)
+        spinner = Adw.Spinner()
+        spinner.set_size_request(48, 48)
+        loading.append(spinner)
+        loading_label = Gtk.Label(label="Searching…")
+        loading_label.add_css_class("title-3")
+        loading.append(loading_label)
+        self._stack.add_named(loading, "loading")
 
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -136,7 +149,7 @@ class SearchPage(Adw.NavigationPage):
         if not query:
             self._show_status("Type to search.")
             return False
-        self._show_status("Searching…")
+        self._stack.set_visible_child_name("loading")
         self._inflight_token += 1
         token = self._inflight_token
 
