@@ -110,6 +110,24 @@ class SettingsPage(Adw.NavigationPage):
         )
         appearance_group.add(scheme_row)
 
+        playback_group = Adw.PreferencesGroup(title="Playback")
+        self._page.add(playback_group)
+        slang_row = Adw.EntryRow(title="Auto-load subtitles (language)")
+        slang_row.set_text(db.get_setting("playback.slang") or "")
+        slang_row.connect(
+            "changed",
+            lambda r: db.set_setting("playback.slang", r.get_text().strip()),
+        )
+        playback_group.add(slang_row)
+        slang_hint = Adw.ActionRow(
+            subtitle=(
+                "Two- or three-letter code (eng, spa, jpn). Leave blank to "
+                "use whatever the file defaults to."
+            ),
+        )
+        slang_hint.add_css_class("dim-label")
+        playback_group.add(slang_hint)
+
         privacy_group = Adw.PreferencesGroup(title="Privacy")
         self._page.add(privacy_group)
         clear_search_row = Adw.ActionRow(

@@ -369,6 +369,11 @@ class PlaybackPage(Adw.NavigationPage):
         else:
             opts["vo"] = "gpu"
 
+        # Auto-load preferred subtitle language if configured.
+        slang = db.get_setting("playback.slang")
+        if slang:
+            opts["slang"] = slang
+
         debug.log("playback: initializing mpv with opts=%r", opts)
         try:
             self._mpv = mpv.MPV(

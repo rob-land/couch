@@ -215,6 +215,64 @@ care about.
 - [ ] Search shows an Adw.Spinner with "Searching…" label while
       the query is in flight.
 
+## Third auto-pilot pass (CLAUDE.md / phase-doc tracking)
+
+### Detail page
+
+- [ ] Genre pills appear below the meta line (capped to 6).
+- [ ] "Directed by … · With …" line appears below the description
+      when Jellyfin returns People.
+- [ ] Disabled "Trailer" button sits next to Watchlist in the
+      action row (placeholder until TMDB integration).
+- [ ] "More like this" rail underneath the hero is populated from
+      Jellyfin's Similar endpoint; auto-hides when empty.
+- [ ] Resume button reads "Resume S02E04 — 23m left" for episodes
+      with progress.
+
+### Tile / rail polish
+
+- [ ] Episode tiles show series name primary, season/episode and
+      title secondary.
+- [ ] Source badge is a compact circle with the source's display-
+      name initial (so two Jellyfin servers don't both say "J").
+- [ ] Continue Watching tiles show "yesterday / 3d ago / 2h ago"
+      timestamps from Jellyfin's LastPlayedDate.
+- [ ] Skeleton tiles show a shimmer animation instead of static
+      gray.
+
+### Library
+
+- [ ] Type into the filter entry above the grid — items filter by
+      title substring without a refetch. Esc clears the entry.
+
+### Watchlist dedup
+
+- [ ] If the same canonical title is on two sources, the watchlist
+      stores it once (uses canonical_id when set).
+
+### Profile picker
+
+- [ ] "Last used" badge appears alongside Kid / Protected on the
+      most-recently-active profile tile.
+
+### Home
+
+- [ ] Refresh button (between Library and the right-side icons) on
+      the action row reloads all rails.
+
+### Playback
+
+- [ ] Codec failures (e.g., on a host without RPM Fusion's full
+      ffmpeg) show a clear in-app message pointing at the install
+      instead of a frozen loading screen.
+- [ ] Settings → Playback → Auto-load subtitles (language) takes
+      a code like "eng"; on next playback, mpv preselects a
+      matching subtitle track if present.
+
+### Settings
+
+- [ ] About row subtitle now reads "… · No telemetry".
+
 
 
 - Diagonal-tear / shutter scanline artifact during playback on
