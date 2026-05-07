@@ -162,7 +162,11 @@ class JellyfinProvider(MediaProvider):
         if self._client is None:
             self._client = httpx.AsyncClient(
                 base_url=self.server_url,
-                timeout=httpx.Timeout(15.0, connect=5.0),
+                timeout=httpx.Timeout(30.0, connect=5.0),
+                limits=httpx.Limits(
+                    max_connections=8,
+                    max_keepalive_connections=4,
+                ),
                 follow_redirects=True,
             )
         return self._client

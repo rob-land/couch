@@ -268,7 +268,12 @@ class ContentAggregator:
     async def _probe_availability(self, profile: Profile,
                                   items: list[MediaItem]) -> None:
         """Mark each item with extras["available_in"] = list of source
-        display names that have a match by canonical_id."""
+        display names that have a match by canonical_id.
+
+        Concurrency is throttled with a semaphore so a discovery rail
+        with 24 items doesn't fire 24+ parallel requests at the source
+        and read-timeout the whole rail.
+        """
         import asyncio
         eligible = [
             (cfg, prov) for cfg, prov in self.sources.providers_for()
@@ -277,19 +282,21 @@ class ContentAggregator:
         if not eligible:
             return
 
+        semaphore = asyncio.Semaphore(4)
+
         async def _check(item: MediaItem) -> None:
             if not item.canonical_id:
                 return
             found: list[str] = []
             for cfg, prov in eligible:
-                from .profile import ProfileManager  # local import for cycle
                 creds = self._creds(profile, cfg.id)
-                try:
-                    hit = await prov.find_by_canonical_id(
-                        item.canonical_id, creds,
-                    )
-                except Exception:
-                    hit = None
+                async with semaphore:
+                    try:
+                        hit = await prov.find_by_canonical_id(
+                            item.canonical_id, creds,
+                        )
+                    except Exception:
+                        hit = None
                 if hit is not None:
                     found.append(cfg.display_name)
             if found:
