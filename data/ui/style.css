@@ -113,6 +113,26 @@ flowboxchild:focus-visible {
   margin: 6px;
 }
 
+.couch-tile-availability-yes,
+.couch-tile-availability-no {
+  font-size: 10pt;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 6px;
+  margin: 6px;
+  letter-spacing: 0.3px;
+}
+
+.couch-tile-availability-yes {
+  background-color: alpha(@success_color, 0.85);
+  color: white;
+}
+
+.couch-tile-availability-no {
+  background-color: alpha(black, 0.55);
+  color: alpha(white, 0.7);
+}
+
 /* Continue-watching progress overlay. */
 .couch-progress-track {
   background-color: alpha(white, 0.2);

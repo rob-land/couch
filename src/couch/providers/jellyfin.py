@@ -501,6 +501,38 @@ class JellyfinProvider(MediaProvider):
         )
         return [self._make_item(it) for it in (data or {}).get("Items", [])]
 
+    async def find_by_canonical_id(
+        self, canonical_id: str, credentials: dict[str, Any] | None,
+    ) -> MediaItem | None:
+        if not canonical_id or ":" not in canonical_id:
+            return None
+        scheme, value = canonical_id.split(":", 1)
+        # Jellyfin's ProviderIds keys are capitalized.
+        scheme_map = {"tmdb": "Tmdb", "tvdb": "Tvdb", "imdb": "Imdb"}
+        key = scheme_map.get(scheme.lower())
+        if not key:
+            return None
+        try:
+            user_id = self._user_id(credentials)
+        except ProviderError:
+            return None
+        params = {
+            "Recursive": "true",
+            "Limit": 1,
+            "AnyProviderIdEquals": f"{key}.{value}",
+            "Fields": _INCLUDE_FIELDS,
+        }
+        try:
+            data = await self._get(
+                f"/Users/{user_id}/Items", credentials, params=params,
+            )
+        except ProviderError:
+            return None
+        items = (data or {}).get("Items") or []
+        if not items:
+            return None
+        return self._make_item(items[0])
+
     async def get_similar(
         self, item: MediaItem, credentials: dict[str, Any] | None,
         limit: int = 12,

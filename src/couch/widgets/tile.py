@@ -55,6 +55,23 @@ class CouchTile(Gtk.Button):
             badge.set_halign(Gtk.Align.END)
             badge.set_valign(Gtk.Align.START)
             overlay.add_overlay(badge)
+        else:
+            # TMDB-only items (Trending, Suggested, etc.) show an
+            # availability indicator instead of a source badge so the
+            # user knows whether tapping will land in their library.
+            avail = item.extras.get("available_in") if item.extras else None
+            indicator = Gtk.Label()
+            if avail:
+                indicator.set_label(f"✓ In library")
+                indicator.add_css_class("couch-tile-availability-yes")
+                indicator.set_tooltip_text(
+                    "Available on " + ", ".join(avail))
+            else:
+                indicator.set_label("Not in library")
+                indicator.add_css_class("couch-tile-availability-no")
+            indicator.set_halign(Gtk.Align.END)
+            indicator.set_valign(Gtk.Align.START)
+            overlay.add_overlay(indicator)
 
         # Progress bar (bottom).
         if item.progress_fraction and 0.01 < item.progress_fraction < 0.99:

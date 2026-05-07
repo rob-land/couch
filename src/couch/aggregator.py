@@ -212,6 +212,7 @@ class ContentAggregator:
                 *[self._attach_tmdb_image(it) for it in out],
                 return_exceptions=True,
             )
+        await self._probe_availability(profile, out)
         return out
 
     async def _attach_tmdb_image(self, item: MediaItem) -> None:
@@ -224,6 +225,57 @@ class ContentAggregator:
             item.poster_url = extras["poster_url"]
         if extras.get("backdrop_url"):
             item.backdrop_url = extras["backdrop_url"]
+
+    async def _probe_availability(self, profile: Profile,
+                                  items: list[MediaItem]) -> None:
+        """Mark each item with extras["available_in"] = list of source
+        display names that have a match by canonical_id."""
+        import asyncio
+        eligible = [
+            (cfg, prov) for cfg, prov in self.sources.providers_for()
+            if cfg.enabled
+        ]
+        if not eligible:
+            return
+
+        async def _check(item: MediaItem) -> None:
+            if not item.canonical_id:
+                return
+            found: list[str] = []
+            for cfg, prov in eligible:
+                from .profile import ProfileManager  # local import for cycle
+                creds = self._creds(profile, cfg.id)
+                try:
+                    hit = await prov.find_by_canonical_id(
+                        item.canonical_id, creds,
+                    )
+                except Exception:
+                    hit = None
+                if hit is not None:
+                    found.append(cfg.display_name)
+            if found:
+                item.extras["available_in"] = found
+
+        await asyncio.gather(
+            *[_check(it) for it in items],
+            return_exceptions=True,
+        )
+
+    def _creds(self, profile: Profile, source_id: str):
+        # ProfileManager → credentials. Inlined to avoid a circular
+        # import at module load time.
+        from .profile import ProfileManager  # noqa: F401
+        # Aggregator doesn't hold a ProfileManager reference; fetch
+        # credentials directly via db.
+        from . import db
+        row = db.conn().execute(
+            "SELECT credentials_json FROM source_credentials "
+            "WHERE profile_id = ? AND source_id = ?",
+            (profile.id, source_id),
+        ).fetchone()
+        if not row:
+            return None
+        return db.from_json(row["credentials_json"]) or None
 
     async def trending(self, profile: Profile,
                        limit: int = 24) -> list[MediaItem]:
@@ -264,4 +316,5 @@ class ContentAggregator:
                 canonical_id=f"tmdb:{tmdb_id}",
                 extras={"trending": True, "tmdb_kind": kind},
             ))
+        await self._probe_availability(profile, out)
         return out

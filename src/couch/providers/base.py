@@ -162,6 +162,17 @@ class MediaProvider(abc.ABC):
         """Items similar to ``item``. Default: empty."""
         return []
 
+    async def find_by_canonical_id(
+        self, canonical_id: str, credentials: dict[str, Any] | None,
+    ) -> MediaItem | None:
+        """Look up a single item by canonical_id (e.g. ``tmdb:12345``).
+
+        Returns the local MediaItem if this source has it, else None.
+        Default: no result. Used for cross-source dedup and the
+        availability indicator on TMDB-only tiles.
+        """
+        return None
+
     async def close(self) -> None:
         """Release any pooled clients. Default: no-op."""
         return None
