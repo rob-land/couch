@@ -173,6 +173,21 @@ class MediaProvider(abc.ABC):
         """
         return None
 
+    async def completed_items(
+        self, credentials: dict[str, Any] | None,
+        limit: int = 200,
+    ) -> list[MediaItem]:
+        """Items the user has finished. Used for taste clustering."""
+        return []
+
+    async def list_by_genre(
+        self, genre: str, content_type: ContentType,
+        credentials: dict[str, Any] | None,
+        limit: int = 24,
+    ) -> list[MediaItem]:
+        """Library list filtered by a single genre. Default empty."""
+        return []
+
     async def close(self) -> None:
         """Release any pooled clients. Default: no-op."""
         return None

@@ -277,6 +277,70 @@ class ContentAggregator:
             return None
         return db.from_json(row["credentials_json"]) or None
 
+    async def top_genre(self, profile: Profile) -> str | None:
+        """Most-watched genre across the profile's completed items.
+
+        Returns None when there's not enough signal yet.
+        """
+        items = await self._gather(
+            profile, Capability.MOVIES,
+            lambda p, c: p.completed_items(c, limit=200),
+        )
+        if not items:
+            return None
+        from collections import Counter
+        counter: Counter = Counter()
+        for it in items:
+            for g in it.genres or []:
+                counter[g] += 1
+        if not counter:
+            return None
+        # Need at least 3 picks before we trust a "preference."
+        most_common = counter.most_common(1)[0]
+        if most_common[1] < 3:
+            return None
+        return most_common[0]
+
+    async def by_genre(self, profile: Profile, genre: str,
+                       limit: int = 24) -> list[MediaItem]:
+        items = await self._gather(
+            profile, Capability.MOVIES,
+            lambda p, c: p.list_by_genre(
+                genre, ContentType.MOVIE, c, limit=limit,
+            ),
+        )
+        return items[:limit]
+
+    async def all_matches(self, profile: Profile,
+                          canonical_id: str) -> list[MediaItem]:
+        """Return every local source's match for ``canonical_id``.
+
+        Used by the detail page's "Play from" picker when the same
+        title is present on more than one configured source.
+        """
+        import asyncio
+        eligible = [
+            (cfg, prov) for cfg, prov in self.sources.providers_for()
+            if cfg.enabled
+        ]
+        if not eligible or not canonical_id:
+            return []
+
+        async def _check(cfg, prov):
+            creds = self._creds(profile, cfg.id)
+            try:
+                return await prov.find_by_canonical_id(
+                    canonical_id, creds,
+                )
+            except Exception:
+                return None
+
+        results = await asyncio.gather(
+            *[_check(cfg, prov) for cfg, prov in eligible],
+            return_exceptions=False,
+        )
+        return [r for r in results if r is not None]
+
     async def trending(self, profile: Profile,
                        limit: int = 24) -> list[MediaItem]:
         """TMDB-powered Trending rail.

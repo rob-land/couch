@@ -501,6 +501,57 @@ class JellyfinProvider(MediaProvider):
         )
         return [self._make_item(it) for it in (data or {}).get("Items", [])]
 
+    async def completed_items(
+        self, credentials: dict[str, Any] | None,
+        limit: int = 200,
+    ) -> list[MediaItem]:
+        try:
+            user_id = self._user_id(credentials)
+        except ProviderError:
+            return []
+        params = {
+            "Recursive": "true",
+            "Filters": "IsPlayed",
+            "IncludeItemTypes": "Movie,Series",
+            "Limit": limit,
+            "Fields": _INCLUDE_FIELDS,
+        }
+        try:
+            data = await self._get(
+                f"/Users/{user_id}/Items", credentials, params=params,
+            )
+        except ProviderError:
+            return []
+        return [self._make_item(it) for it in (data or {}).get("Items", [])]
+
+    async def list_by_genre(
+        self, genre: str, content_type: ContentType,
+        credentials: dict[str, Any] | None,
+        limit: int = 24,
+    ) -> list[MediaItem]:
+        try:
+            user_id = self._user_id(credentials)
+        except ProviderError:
+            return []
+        jf_type = _LIBRARY_TYPE_FILTER.get(content_type)
+        if jf_type is None:
+            return []
+        params = {
+            "Recursive": "true",
+            "IncludeItemTypes": jf_type,
+            "Genres": genre,
+            "Limit": limit,
+            "SortBy": "Random",
+            "Fields": _INCLUDE_FIELDS,
+        }
+        try:
+            data = await self._get(
+                f"/Users/{user_id}/Items", credentials, params=params,
+            )
+        except ProviderError:
+            return []
+        return [self._make_item(it) for it in (data or {}).get("Items", [])]
+
     async def find_by_canonical_id(
         self, canonical_id: str, credentials: dict[str, Any] | None,
     ) -> MediaItem | None:

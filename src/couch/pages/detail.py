@@ -190,14 +190,29 @@ class DetailPage(Adw.NavigationPage):
         actions.add_css_class("couch-detail-actions")
         content.append(actions)
 
+        # Active item for playback. Defaults to the item we were
+        # constructed with; the multi-source picker (built lazily
+        # below) can swap to a different source's MediaItem.
+        self._active_item = item
+        self._all_matches: list[MediaItem] = []
+
         play_label = self._play_label()
-        play_btn = Gtk.Button(label=play_label)
-        play_btn.add_css_class("suggested-action")
-        play_btn.add_css_class("couch-play-button")
-        play_btn.connect("clicked",
-                         lambda *_: self.emit("play-requested", item))
-        actions.append(play_btn)
-        play_btn.grab_focus()
+        self._play_btn = Gtk.Button(label=play_label)
+        self._play_btn.add_css_class("suggested-action")
+        self._play_btn.add_css_class("couch-play-button")
+        self._play_btn.connect(
+            "clicked",
+            lambda *_: self.emit("play-requested", self._active_item),
+        )
+        actions.append(self._play_btn)
+        self._play_btn.grab_focus()
+
+        # Source picker — built lazily once aggregator returns
+        # multiple matches for this canonical_id. Hidden by default.
+        self._source_picker = Gtk.MenuButton()
+        self._source_picker.add_css_class("pill")
+        self._source_picker.set_visible(False)
+        actions.append(self._source_picker)
 
         self._watchlist_btn = Gtk.Button()
         self._watchlist_btn.add_css_class("pill")
@@ -292,6 +307,12 @@ class DetailPage(Adw.NavigationPage):
             on_error=lambda *_: None,  # silent, integration is optional
         )
 
+        # Multi-source check: if the same canonical_id is on more
+        # than one source, light up a "Play from: ▾" picker. Defer
+        # until the page is mapped so get_root() returns the window.
+        if self._item.canonical_id:
+            self.connect("map", lambda *_: self._kick_multi_source())
+
     # ------------------------------------------------------------------
 
     def _build_overview(self, parent: Gtk.Box, text: str) -> None:
@@ -328,6 +349,72 @@ class DetailPage(Adw.NavigationPage):
         self._more_btn.set_label(
             "Less" if self._overview_expanded else "More",
         )
+
+    def _kick_multi_source(self) -> None:
+        if self._all_matches:  # already populated
+            return
+        root = self.get_root()
+        agg = getattr(root, "aggregator", None) if root else None
+        if agg is None or not self._item.canonical_id:
+            return
+
+        async def _matches():
+            return await agg.all_matches(
+                self._profile, self._item.canonical_id,
+            )
+
+        async_loop.run_async(
+            _matches(),
+            on_result=self._apply_multi_source,
+            on_error=lambda *_: None,
+        )
+
+    def _apply_multi_source(self, matches: list) -> None:
+        if not matches or len(matches) < 2:
+            return
+        self._all_matches = list(matches)
+        # Pick a default: the source we were constructed with if it's
+        # in the list, otherwise the first match.
+        default = next(
+            (m for m in self._all_matches
+             if m.provider_id == self._item.provider_id),
+            self._all_matches[0],
+        )
+        self._active_item = default
+        self._refresh_source_picker_label()
+
+        listbox = Gtk.ListBox()
+        listbox.add_css_class("couch-track-picker")
+        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        for match in self._all_matches:
+            row = Gtk.ListBoxRow()
+            row.add_css_class("couch-track-row")
+            label = match.extras.get("source_display_name") or match.provider_id
+            row.set_child(Gtk.Label(label=label, xalign=0.0,
+                                    margin_top=10, margin_bottom=10,
+                                    margin_start=14, margin_end=14))
+            click = Gtk.GestureClick()
+            click.connect(
+                "released",
+                lambda *_, m=match: self._switch_active_source(m),
+            )
+            row.add_controller(click)
+            listbox.append(row)
+        popover = Gtk.Popover()
+        popover.set_child(listbox)
+        self._source_picker.set_popover(popover)
+        self._source_picker.set_visible(True)
+
+    def _switch_active_source(self, match) -> None:
+        self._active_item = match
+        self._refresh_source_picker_label()
+        if self._source_picker.get_popover():
+            self._source_picker.get_popover().popdown()
+
+    def _refresh_source_picker_label(self) -> None:
+        name = (self._active_item.extras.get("source_display_name")
+                or self._active_item.provider_id or "?")
+        self._source_picker.set_label(f"Play from: {name}")
 
     def _apply_enrichment(self, extras: dict) -> None:
         if not extras:

@@ -321,6 +321,18 @@ class HomePage(Adw.NavigationPage):
         self._rails_box.append(suggested)
         self._rails.append(suggested)
 
+        # Local taste clustering: pick the user's most-watched genre
+        # and surface a "More <Genre>" rail filtered to it. Pure
+        # local data, no external API.
+        self._taste_rail = CouchRail(
+            "More like what you watch",
+            orientation="poster",
+            loader=self._load_taste,
+        )
+        self._taste_rail.connect("item-activated", self._forward)
+        self._rails_box.append(self._taste_rail)
+        self._rails.append(self._taste_rail)
+
         for ctype, title in [
             (ContentType.MOVIE, "Movies"),
             (ContentType.SHOW, "Shows"),
@@ -396,6 +408,14 @@ class HomePage(Adw.NavigationPage):
     def _on_watchlist_changed(self, profile_id: str) -> None:
         if profile_id == self._profile.id:
             self._watchlist_rail.reload()
+
+    async def _load_taste(self) -> list[MediaItem]:
+        genre = await self._agg.top_genre(self._profile)
+        if not genre:
+            return []
+        # Update the rail's title to reflect the genre on success.
+        self._taste_rail._title_label.set_label(f"More {genre}")
+        return await self._agg.by_genre(self._profile, genre, limit=24)
 
     def _on_trending_activated(self, _rail, tmdb_item: MediaItem) -> None:
         # Trending tiles are TMDB-only; resolve to a local source
