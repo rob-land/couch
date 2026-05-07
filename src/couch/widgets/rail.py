@@ -46,7 +46,7 @@ class CouchRail(Gtk.Box):
         # 2px offset) plus scale(1.05) on the bottom of focused tiles
         # never gets clipped by the scroller.
         scroller.set_min_content_height(
-            360 if orientation == "backdrop" else 480
+            380 if orientation == "backdrop" else 500
         )
         self.append(scroller)
 
@@ -65,8 +65,18 @@ class CouchRail(Gtk.Box):
         # along with the tile. Default GTK focus-into-view scrolls only
         # the focused widget, so the rail header would otherwise scroll
         # off the top.
+        #
+        # We defer via GLib.idle_add so we run *after* GTK's own
+        # focus-into-view scroll (which fires synchronously on focus
+        # change). Otherwise GTK overwrites our positioning.
+        from gi.repository import GLib as _GLib
         focus_ctrl = Gtk.EventControllerFocus()
-        focus_ctrl.connect("enter", lambda *_: self._scroll_into_view())
+        focus_ctrl.connect(
+            "enter",
+            lambda *_: _GLib.idle_add(
+                lambda: (self._scroll_into_view(), False)[1],
+            ),
+        )
         self.add_controller(focus_ctrl)
 
         for _ in range(skeleton_count):
@@ -147,17 +157,15 @@ class CouchRail(Gtk.Box):
         if not ok:
             return
         rail_top = bounds.get_y()
-        rail_bottom = rail_top + bounds.get_height()
         page = adj.get_page_size()
-        cur = adj.get_value()
 
-        # If the rail extends above the viewport, scroll up so its
-        # top is visible. If it extends below, scroll just enough.
-        if rail_top < cur:
-            adj.set_value(max(0.0, rail_top - 8))
-        elif rail_bottom > cur + page:
-            adj.set_value(min(adj.get_upper() - page,
-                              rail_bottom - page + 8))
+        # Always pin the rail's top to (or just below) the viewport
+        # top. This keeps the title visible whether navigation goes up
+        # or down. The default GTK scroll-to-focus brings the focused
+        # tile into view but ignores the title above it.
+        target = max(0.0, rail_top - 8)
+        upper = max(0.0, adj.get_upper() - page)
+        adj.set_value(min(target, upper))
 
     def _on_error(self, exc: BaseException) -> None:
         debug.exception("rail loader failed", exc)

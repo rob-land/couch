@@ -596,11 +596,14 @@ class JellyfinProvider(MediaProvider):
             user_id = self._user_id(credentials)
         except ProviderError:
             return None
+        # Pass 1: filter by external id. Verify the response really
+        # carries the id we asked for; some Jellyfin versions silently
+        # ignore AnyProviderIdEquals and return arbitrary items.
         params = {
             "Recursive": "true",
             "Limit": 5,
             "AnyProviderIdEquals": f"{key}.{value}",
-            "Fields": _INCLUDE_FIELDS + ",ProviderIds",
+            "Fields": _INCLUDE_FIELDS,
         }
         try:
             data = await self._get(
@@ -609,17 +612,86 @@ class JellyfinProvider(MediaProvider):
         except ProviderError:
             return None
         items = (data or {}).get("Items") or []
-        if not items:
-            return None
-        # Some Jellyfin versions silently ignore AnyProviderIdEquals
-        # and return everything. Verify that the matched item really
-        # has the id we asked for before claiming a hit — guards
-        # against false positives that otherwise made every Trending
-        # tile look "In library".
         for it in items:
             prov_ids = {k.lower(): str(v).lower()
                         for k, v in (it.get("ProviderIds") or {}).items()}
             if prov_ids.get(scheme.lower()) == value.lower():
+                return self._make_item(it)
+
+        # Pass 2: title + year fallback for libraries where local
+        # items aren't tagged with the same external id we asked
+        # for (e.g., metadata refresh hasn't happened, or the library
+        # only carries imdb ids).
+        return await self._search_by_canonical(
+            scheme, value, credentials, user_id,
+        )
+
+    async def _search_by_canonical(
+        self, scheme: str, value: str,
+        credentials: dict[str, Any] | None, user_id: str,
+    ) -> MediaItem | None:
+        from . import metadata as _md
+        token = _md.tmdb_token()
+        if not token:
+            return None
+        client = _md.TMDBClient(token)
+        try:
+            kind = "tv" if scheme.lower() == "tvdb" else None
+            # For tmdb ids we don't know movie vs tv — try movie then tv.
+            tries: list[tuple[str, str]] = []
+            if scheme.lower() == "tmdb":
+                tries = [("movie", value), ("tv", value)]
+            elif scheme.lower() == "tvdb":
+                tries = [("tv", value)]
+            else:
+                tries = []
+            title: str | None = None
+            year: int | None = None
+            for k, v in tries:
+                try:
+                    detail = (await client.movie(v)) if k == "movie" \
+                        else await client.tv(v)
+                except Exception:
+                    detail = None
+                if detail:
+                    title = detail.get("title") or detail.get("name")
+                    date = (detail.get("release_date")
+                            or detail.get("first_air_date") or "")
+                    if len(date) >= 4:
+                        try:
+                            year = int(date[:4])
+                        except ValueError:
+                            year = None
+                    if title:
+                        break
+        finally:
+            await client.close()
+
+        if not title:
+            return None
+        params = {
+            "Recursive": "true",
+            "SearchTerm": title,
+            "IncludeItemTypes": "Movie,Series",
+            "Limit": 5,
+            "Fields": _INCLUDE_FIELDS,
+        }
+        if year:
+            params["Years"] = str(year)
+        try:
+            data = await self._get(
+                f"/Users/{user_id}/Items", credentials, params=params,
+            )
+        except ProviderError:
+            return None
+        items = (data or {}).get("Items") or []
+        norm_title = title.lower()
+        for it in items:
+            it_title = (it.get("Name") or "").lower()
+            it_year = it.get("ProductionYear")
+            if it_title == norm_title and (
+                year is None or it_year == year
+            ):
                 return self._make_item(it)
         return None
 
