@@ -313,6 +313,12 @@ class DetailPage(Adw.NavigationPage):
         if self._item.canonical_id:
             self.connect("map", lambda *_: self._kick_multi_source())
 
+        # Show items: resolve the next-to-watch episode and rewrite
+        # the Play button so it plays *that* episode rather than the
+        # show abstraction.
+        if item.content_type is ContentType.SHOW:
+            self._kick_next_up()
+
     # ------------------------------------------------------------------
 
     def _build_overview(self, parent: Gtk.Box, text: str) -> None:
@@ -349,6 +355,44 @@ class DetailPage(Adw.NavigationPage):
         self._more_btn.set_label(
             "Less" if self._overview_expanded else "More",
         )
+
+    def _kick_next_up(self) -> None:
+        cfg = self._sources.config(self._item.provider_id)
+        if cfg is None:
+            return
+        provider = self._sources.provider(self._item.provider_id)
+        creds = self._profiles.credentials_for(self._profile.id, cfg.id)
+
+        async def _go():
+            return await provider.next_up_for(self._item, creds)
+
+        async_loop.run_async(
+            _go(),
+            on_result=self._apply_next_up,
+            on_error=lambda *_: None,
+        )
+
+    def _apply_next_up(self, episode) -> None:
+        if episode is None:
+            return
+        # Switch the active item so Play hits the right episode and
+        # update the button label to reflect what we'll actually play.
+        self._active_item = episode
+        s = episode.season_index
+        e = episode.episode_index
+        tag = ""
+        if s is not None and e is not None:
+            tag = f" S{s:02d}E{e:02d}"
+        if (episode.progress_seconds and episode.runtime_seconds
+                and episode.progress_fraction
+                and episode.progress_fraction < 0.95):
+            remaining = max(0, int(
+                episode.runtime_seconds - episode.progress_seconds,
+            ))
+            mins, _ = divmod(remaining, 60)
+            self._play_btn.set_label(f"Resume{tag} — {mins}m left")
+        else:
+            self._play_btn.set_label(f"Play{tag}")
 
     def _kick_multi_source(self) -> None:
         if self._all_matches:  # already populated

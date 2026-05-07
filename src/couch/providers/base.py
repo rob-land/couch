@@ -188,6 +188,12 @@ class MediaProvider(abc.ABC):
         """Library list filtered by a single genre. Default empty."""
         return []
 
+    async def next_up_for(
+        self, show: MediaItem, credentials: dict[str, Any] | None,
+    ) -> MediaItem | None:
+        """Next-to-watch episode for ``show``. Default None."""
+        return None
+
     async def close(self) -> None:
         """Release any pooled clients. Default: no-op."""
         return None

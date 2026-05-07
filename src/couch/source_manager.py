@@ -104,6 +104,30 @@ class SourceManager(GObject.GObject):
             c.execute("DELETE FROM sources WHERE id=?", (source_id,))
         self.reload()
 
+    def move_source(self, source_id: str, direction: int) -> None:
+        """Swap sort_order with the neighbor in ``direction`` (-1/+1)."""
+        ids = list(self._configs.keys())
+        try:
+            idx = ids.index(source_id)
+        except ValueError:
+            return
+        new_idx = idx + direction
+        if new_idx < 0 or new_idx >= len(ids):
+            return
+        with db.transaction() as c:
+            for i, sid in enumerate(ids):
+                if sid == source_id:
+                    target_order = new_idx
+                elif sid == ids[new_idx]:
+                    target_order = idx
+                else:
+                    target_order = i
+                c.execute(
+                    "UPDATE sources SET sort_order=? WHERE id=?",
+                    (target_order, sid),
+                )
+        self.reload()
+
     # ------------------------------------------------------------------
     # access
     # ------------------------------------------------------------------

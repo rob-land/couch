@@ -552,6 +552,31 @@ class JellyfinProvider(MediaProvider):
             return []
         return [self._make_item(it) for it in (data or {}).get("Items", [])]
 
+    async def next_up_for(
+        self, show: MediaItem, credentials: dict[str, Any] | None,
+    ) -> MediaItem | None:
+        if show.content_type is not ContentType.SHOW:
+            return None
+        try:
+            user_id = self._user_id(credentials)
+        except ProviderError:
+            return None
+        params = {
+            "UserId": user_id,
+            "SeriesId": show.provider_item_id,
+            "Limit": 1,
+            "Fields": _INCLUDE_FIELDS,
+        }
+        try:
+            data = await self._get("/Shows/NextUp", credentials,
+                                   params=params)
+        except ProviderError:
+            return None
+        items = (data or {}).get("Items") or []
+        if not items:
+            return None
+        return self._make_item(items[0])
+
     async def find_by_canonical_id(
         self, canonical_id: str, credentials: dict[str, Any] | None,
     ) -> MediaItem | None:

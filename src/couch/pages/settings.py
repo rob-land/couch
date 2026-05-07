@@ -368,6 +368,26 @@ class SettingsPage(Adw.NavigationPage):
             )
             row.add_suffix(switch)
 
+            up_btn = Gtk.Button(icon_name="go-up-symbolic")
+            up_btn.add_css_class("flat")
+            up_btn.set_valign(Gtk.Align.CENTER)
+            up_btn.set_tooltip_text("Move up")
+            up_btn.connect(
+                "clicked",
+                lambda _b, sid=cfg.id: self._sources.move_source(sid, -1),
+            )
+            row.add_suffix(up_btn)
+
+            down_btn = Gtk.Button(icon_name="go-down-symbolic")
+            down_btn.add_css_class("flat")
+            down_btn.set_valign(Gtk.Align.CENTER)
+            down_btn.set_tooltip_text("Move down")
+            down_btn.connect(
+                "clicked",
+                lambda _b, sid=cfg.id: self._sources.move_source(sid, +1),
+            )
+            row.add_suffix(down_btn)
+
             remove_btn = Gtk.Button(icon_name="user-trash-symbolic")
             remove_btn.add_css_class("flat")
             remove_btn.set_valign(Gtk.Align.CENTER)
