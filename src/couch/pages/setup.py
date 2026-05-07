@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from gi.repository import Adw, GObject, Gtk
 
+from .. import async_loop, trakt
 from ..profile import ProfileManager
 from ..source_manager import SourceManager
 
@@ -61,6 +62,16 @@ class SetupPage(Adw.NavigationPage):
             lambda *_: self.emit("create-profile-requested"))
         actions.append(self._create_profile_btn)
 
+        # Optional Trakt connect step — only visible when creds are
+        # configured AND a profile exists (need an id to attach the
+        # token to).
+        self._trakt_btn = Gtk.Button(label="Connect Trakt (optional)")
+        self._trakt_btn.add_css_class("pill")
+        self._trakt_btn.set_visible(False)
+        self._trakt_btn.connect(
+            "clicked", lambda *_: self._open_trakt_pair())
+        actions.append(self._trakt_btn)
+
         self._finish_btn = Gtk.Button(label="Done")
         self._finish_btn.add_css_class("pill")
         self._finish_btn.connect(
@@ -100,3 +111,67 @@ class SetupPage(Adw.NavigationPage):
         # Hide the skip link once they've set up a source — at that
         # point Done is the obvious primary action.
         self._skip_source_btn.set_visible(not has_source and has_profile)
+        # Trakt step: visible when client creds AND we have a
+        # profile to attach the token to AND that profile isn't
+        # already connected.
+        if has_profile and trakt.is_configured():
+            first_profile = self._profiles.all_profiles()[0]
+            already = trakt.stored_token(first_profile.id)
+            self._trakt_btn.set_visible(not already)
+            if already:
+                self._trakt_btn.set_label("Trakt connected ✓")
+        else:
+            self._trakt_btn.set_visible(False)
+
+    def _open_trakt_pair(self) -> None:
+        if not self._profiles.has_any():
+            return
+        target = self._profiles.all_profiles()[0]
+
+        dlg = Adw.AlertDialog(heading="Connect Trakt")
+        dlg.set_body("Requesting a code…")
+        dlg.add_response("cancel", "Cancel")
+        dlg.set_default_response("cancel")
+        dlg.set_close_response("cancel")
+        state: dict = {"cancelled": False}
+        dlg.connect("response", lambda *_: state.update(cancelled=True))
+        dlg.present(self.get_root())
+
+        async def _go():
+            return await trakt.request_device_code()
+
+        def _on_code(code: dict) -> None:
+            if state["cancelled"]:
+                return
+            url = code.get("verification_url", "")
+            user_code = code.get("user_code", "")
+            dlg.set_body(
+                f"Open {url} on any device and enter:\n\n"
+                f"<b><big>{user_code}</big></b>"
+            )
+            try:
+                dlg.set_body_use_markup(True)
+            except Exception:
+                pass
+
+            async def _poll():
+                return await trakt.poll_for_token(
+                    code["device_code"],
+                    int(code.get("expires_in", 600)),
+                    int(code.get("interval", 5)),
+                )
+
+            def _on_token(token: dict) -> None:
+                if state["cancelled"]:
+                    return
+                trakt.store_token(target.id, token)
+                self._refresh()
+                dlg.close()
+
+            async_loop.run_async(_poll(), on_result=_on_token,
+                                 on_error=lambda exc: dlg.set_body(
+                                     f"Couldn't connect: {exc}"))
+
+        async_loop.run_async(_go(), on_result=_on_code,
+                             on_error=lambda exc: dlg.set_body(
+                                 f"Couldn't request a code: {exc}"))
