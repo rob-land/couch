@@ -598,9 +598,9 @@ class JellyfinProvider(MediaProvider):
             return None
         params = {
             "Recursive": "true",
-            "Limit": 1,
+            "Limit": 5,
             "AnyProviderIdEquals": f"{key}.{value}",
-            "Fields": _INCLUDE_FIELDS,
+            "Fields": _INCLUDE_FIELDS + ",ProviderIds",
         }
         try:
             data = await self._get(
@@ -611,7 +611,17 @@ class JellyfinProvider(MediaProvider):
         items = (data or {}).get("Items") or []
         if not items:
             return None
-        return self._make_item(items[0])
+        # Some Jellyfin versions silently ignore AnyProviderIdEquals
+        # and return everything. Verify that the matched item really
+        # has the id we asked for before claiming a hit — guards
+        # against false positives that otherwise made every Trending
+        # tile look "In library".
+        for it in items:
+            prov_ids = {k.lower(): str(v).lower()
+                        for k, v in (it.get("ProviderIds") or {}).items()}
+            if prov_ids.get(scheme.lower()) == value.lower():
+                return self._make_item(it)
+        return None
 
     async def get_similar(
         self, item: MediaItem, credentials: dict[str, Any] | None,
