@@ -172,6 +172,45 @@ class ContentAggregator:
         )
         return items[:limit]
 
+    async def trakt_watchlist(self, profile: Profile,
+                              limit: int = 24) -> list[MediaItem]:
+        """Items on the active profile's Trakt watchlist.
+
+        Same shape as trakt_recommendations — provider_id="" and
+        availability gets probed before returning.
+        """
+        import asyncio
+        from . import metadata, trakt
+        hits = await trakt.user_watchlist(profile.id, limit=limit)
+        out: list[MediaItem] = []
+        for hit in hits:
+            ids = hit.get("ids") or {}
+            tmdb_id = ids.get("tmdb")
+            title = hit.get("title") or ""
+            if not title:
+                continue
+            kind = hit.get("kind", "movie")
+            canonical = f"tmdb:{tmdb_id}" if tmdb_id else None
+            out.append(MediaItem(
+                provider_id="",
+                provider_item_id=str(tmdb_id or ids.get("imdb") or title),
+                title=title,
+                content_type=(ContentType.SHOW if kind == "show"
+                              else ContentType.MOVIE),
+                description=hit.get("overview") or "",
+                year=hit.get("year"),
+                canonical_id=canonical,
+                extras={"trakt_watchlist": True,
+                        "imdb_id": ids.get("imdb")},
+            ))
+        if metadata.tmdb_token() and out:
+            await asyncio.gather(
+                *[self._attach_tmdb_image(it) for it in out],
+                return_exceptions=True,
+            )
+        await self._probe_availability(profile, out)
+        return out
+
     async def trakt_recommendations(self, profile: Profile,
                                     limit: int = 24) -> list[MediaItem]:
         """Trakt-personalized recs for ``profile``.

@@ -62,7 +62,9 @@ class LibraryPage(Adw.NavigationPage):
         self._items: dict[ContentType, list[MediaItem]] = {}
         self._source_filter: dict[ContentType, str | None] = {}
         self._sort_key: dict[ContentType, str] = {}
+        self._genre_filter: dict[ContentType, str | None] = {}
         self._chip_rows: dict[ContentType, Gtk.Box] = {}
+        self._genre_rows: dict[ContentType, Gtk.Box] = {}
         self._filter_rows: dict[ContentType, Gtk.Box] = {}
         self._search_entries: dict[ContentType, Gtk.SearchEntry] = {}
         self._stack = stack
@@ -99,6 +101,17 @@ class LibraryPage(Adw.NavigationPage):
             chip_row.set_hexpand(True)
             filter_row.append(chip_row)
             self._chip_rows[ctype] = chip_row
+
+            # Genre chips sit on a second row so the filter row
+            # doesn't get crowded.
+            genre_row = Gtk.FlowBox()
+            genre_row.set_max_children_per_line(12)
+            genre_row.set_selection_mode(Gtk.SelectionMode.NONE)
+            genre_row.set_homogeneous(False)
+            genre_row.set_visible(False)
+            outer.append(genre_row)
+            self._genre_rows[ctype] = genre_row
+            self._genre_filter[ctype] = None
 
             sort_btn = Gtk.MenuButton(
                 label=_SORT_KEYS[0][1],
@@ -173,6 +186,59 @@ class LibraryPage(Adw.NavigationPage):
     def _on_items(self, ctype: ContentType, items: list[MediaItem]) -> None:
         self._items[ctype] = items
         self._build_chip_row(ctype, items)
+        self._build_genre_row(ctype, items)
+        self._render_grid(ctype)
+
+    def _build_genre_row(self, ctype: ContentType,
+                         items: list[MediaItem]) -> None:
+        from collections import Counter
+        row = self._genre_rows[ctype]
+        child = row.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            row.remove(child)
+            child = nxt
+        counter: Counter = Counter()
+        for it in items:
+            for g in it.genres or []:
+                counter[g] += 1
+        # Show up to 8 most common; need at least 2 with multiple
+        # occurrences to bother with the chip row.
+        top = [g for g, n in counter.most_common(8) if n >= 2]
+        if len(top) < 2:
+            row.set_visible(False)
+            return
+
+        def _make_chip(label: str, target: str | None) -> Gtk.ToggleButton:
+            btn = Gtk.ToggleButton(label=label)
+            btn.add_css_class("pill")
+            btn.set_active(self._genre_filter[ctype] == target)
+            btn.connect("toggled",
+                        lambda b, t=target: self._on_genre_toggled(ctype, b, t))
+            return btn
+
+        row.append(_make_chip("All", None))
+        for g in top:
+            row.append(_make_chip(g, g))
+        row.set_visible(True)
+
+    def _on_genre_toggled(self, ctype: ContentType,
+                          btn: Gtk.ToggleButton,
+                          target: str | None) -> None:
+        if not btn.get_active():
+            if self._genre_filter[ctype] == target:
+                btn.set_active(True)
+            return
+        # Deselect siblings.
+        row = self._genre_rows[ctype]
+        child = row.get_first_child()
+        while child is not None:
+            inner = child.get_child() if isinstance(child, Gtk.FlowBoxChild) else child
+            if isinstance(inner, Gtk.ToggleButton) and inner is not btn:
+                if inner.get_active():
+                    inner.set_active(False)
+            child = child.get_next_sibling()
+        self._genre_filter[ctype] = target
         self._render_grid(ctype)
 
     def _build_chip_row(self, ctype: ContentType,
@@ -250,6 +316,11 @@ class LibraryPage(Adw.NavigationPage):
         if query:
             items = [it for it in items
                      if query in (it.title or "").lower()]
+
+        # Genre filter: chip row holds the active genre or None.
+        genre = self._genre_filter.get(ctype)
+        if genre:
+            items = [it for it in items if genre in (it.genres or [])]
 
         sort_key = self._sort_key.get(ctype, "default")
         for k, _label, fn in _SORT_KEYS:

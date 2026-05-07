@@ -240,6 +240,52 @@ async def scrobble_stop(profile_id: str, item,
 # ----------------------------------------------------------------------
 
 
+async def user_watchlist(profile_id: str,
+                         limit: int = 24) -> list[dict[str, Any]]:
+    """Return the user's Trakt watchlist (movies + shows mixed).
+
+    Each entry is a Trakt watchlist row flattened — top-level
+    ``title``, ``year``, ``ids`` lifted from the nested ``movie`` or
+    ``show`` field, with a ``kind`` tag added.
+    """
+    if not is_configured():
+        return []
+    token = stored_token(profile_id)
+    if not token or not token.get("access_token"):
+        return []
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token['access_token']}",
+        "trakt-api-version": "2",
+        "trakt-api-key": metadata.trakt_client_id() or "",
+    }
+    out: list[dict[str, Any]] = []
+    async with httpx.AsyncClient(base_url=_API, timeout=10.0,
+                                  headers=headers) as c:
+        for path, kind in (
+            ("/sync/watchlist/movies", "movie"),
+            ("/sync/watchlist/shows", "show"),
+        ):
+            try:
+                r = await c.get(path, params={"limit": limit // 2 or 1})
+                if r.status_code != 200:
+                    continue
+                for entry in (r.json() or [])[: limit // 2 or 1]:
+                    inner = entry.get(kind) or {}
+                    if not inner:
+                        continue
+                    out.append({
+                        "kind": kind,
+                        "title": inner.get("title"),
+                        "year": inner.get("year"),
+                        "ids": inner.get("ids") or {},
+                        "overview": inner.get("overview") or "",
+                    })
+            except httpx.HTTPError as exc:
+                debug.exception(f"trakt {path} failed", exc)
+    return out[:limit]
+
+
 async def recommendations(profile_id: str,
                           limit: int = 24) -> list[dict[str, Any]]:
     """Personalized Trakt recs for ``profile_id``.

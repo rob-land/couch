@@ -439,6 +439,12 @@ class PlaybackPage(Adw.NavigationPage):
                 self._mpv["sub-scale"] = float(saved_sub)
             except Exception as exc:
                 debug.exception("restore sub scale failed", exc)
+        saved_delay = db.get_setting("playback.sub_delay")
+        if saved_delay:
+            try:
+                self._mpv["sub-delay"] = float(saved_delay)
+            except Exception as exc:
+                debug.exception("restore sub delay failed", exc)
 
         self._mpv.observe_property("time-pos", self._on_time_pos)
         self._mpv.observe_property("duration", self._on_duration)
@@ -995,7 +1001,43 @@ class PlaybackPage(Adw.NavigationPage):
         scale.connect("value-changed", self._on_sub_scale_changed)
         outer.append(scale)
 
+        # Subtitle delay slider — −5s to +5s, useful when subs are
+        # nudged off the audio. Center mark at 0 for snap-to.
+        delay_label = Gtk.Label(label="Subtitle delay (seconds)",
+                                xalign=0.0,
+                                margin_start=14, margin_end=14, margin_top=6)
+        delay_label.add_css_class("dim-label")
+        outer.append(delay_label)
+
+        delay = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL, -5.0, 5.0, 0.1,
+        )
+        delay.set_margin_start(14)
+        delay.set_margin_end(14)
+        delay.set_margin_bottom(8)
+        delay.set_size_request(220, -1)
+        for v, label in [(-3.0, "−3"), (0.0, "0"), (3.0, "+3")]:
+            delay.add_mark(v, Gtk.PositionType.BOTTOM, label)
+        try:
+            current_d = float((self._mpv and self._mpv["sub-delay"]) or 0.0)
+        except Exception:
+            current_d = 0.0
+        delay.set_value(current_d)
+        delay.connect("value-changed", self._on_sub_delay_changed)
+        outer.append(delay)
+
         self._subs_popover.set_child(outer)
+
+    def _on_sub_delay_changed(self, scale: Gtk.Scale) -> None:
+        if self._mpv is None:
+            return
+        value = scale.get_value()
+        try:
+            self._mpv["sub-delay"] = value
+        except Exception as exc:
+            debug.exception("set sub-delay failed", exc)
+            return
+        db.set_setting("playback.sub_delay", str(value))
 
     def _on_sub_scale_changed(self, scale: Gtk.Scale) -> None:
         if self._mpv is None:
