@@ -128,8 +128,9 @@ class EditProfileDialog(Adw.Dialog):
         rating = _RATING_CHOICES[rating_index][1]
         pin = self._pin_row.get_text().strip() or None
 
+        recovery: str | None = None
         if self._profile is None:
-            prof = self._profiles.create_profile(
+            prof, recovery = self._profiles.create_profile(
                 name, is_kid=is_kid, is_protected=protect, pin=pin,
                 max_content_rating=rating,
             )
@@ -140,11 +141,34 @@ class EditProfileDialog(Adw.Dialog):
                 max_content_rating=rating.value if rating else None,
             )
             if pin or not protect:
-                self._profiles.set_pin(self._profile.id,
-                                       pin if protect else None)
+                recovery = self._profiles.set_pin(
+                    self._profile.id,
+                    pin if protect else None,
+                )
             prof = self._profiles.get(self._profile.id)
         self.emit("profile-saved", prof)
-        self.close()
+        if recovery:
+            self._show_recovery_code(prof, recovery)
+        else:
+            self.close()
+
+    def _show_recovery_code(self, profile: Profile, code: str) -> None:
+        dlg = Adw.AlertDialog(heading=f"Recovery code for {profile.name}")
+        dlg.set_body(
+            "Save this code in your password manager. It's the only "
+            "way to reset the PIN if it's forgotten.\n\n"
+            f"<b><big>{code}</big></b>\n\n"
+            "It won't be shown again."
+        )
+        try:
+            dlg.set_body_use_markup(True)
+        except Exception:
+            pass
+        dlg.add_response("ok", "I've saved it")
+        dlg.set_default_response("ok")
+        dlg.set_close_response("ok")
+        dlg.connect("response", lambda *_: self.close())
+        dlg.present(self.get_root())
 
     def _trakt_subtitle(self, profile: Profile) -> str:
         return ("Connected" if trakt.stored_token(profile.id)

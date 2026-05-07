@@ -150,22 +150,34 @@ class ProfileManager(GObject.GObject):
         is_protected: bool = False, pin: str | None = None,
         max_content_rating: ContentRating | None = None,
         avatar: str | None = None,
-    ) -> Profile:
+    ) -> tuple[Profile, str | None]:
+        """Create a profile. Returns (profile, recovery_code_or_None).
+
+        Recovery code is plaintext when a PIN was set; show it once
+        and let the user save it.
+        """
         pid = uuid.uuid4().hex[:12]
         pin_hash = hash_pin(pin) if (is_protected and pin) else None
+        recovery_plain = None
+        recovery_hash = None
+        if pin_hash:
+            recovery_plain = self.generate_recovery_code()
+            recovery_hash = hash_pin(recovery_plain)
         with db.transaction() as c:
             c.execute(
                 "INSERT INTO profiles (id, name, avatar, is_protected, "
-                "pin_hash, is_kid, max_content_rating, sort_order) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "pin_hash, recovery_hash, is_kid, max_content_rating, "
+                "sort_order) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (pid, name, avatar,
                  int(bool(is_protected and pin_hash)), pin_hash,
+                 recovery_hash,
                  int(is_kid),
                  max_content_rating.value if max_content_rating else None,
                  len(self._profiles)),
             )
         self.reload()
-        return self._profiles[pid]
+        return self._profiles[pid], recovery_plain
 
     def update_profile(self, profile_id: str, **fields: Any) -> None:
         if not fields:
@@ -189,13 +201,27 @@ class ProfileManager(GObject.GObject):
             )
         self.reload()
 
-    def set_pin(self, profile_id: str, pin: str | None) -> None:
+    def set_pin(self, profile_id: str, pin: str | None) -> str | None:
+        """Set or clear the PIN. When setting, also generate a recovery
+        code, store its hash, and return the plaintext code so the
+        caller can show it to the user once.
+
+        Returns None when clearing the PIN.
+        """
         if pin:
-            self.update_profile(profile_id,
-                                pin_hash=hash_pin(pin),
-                                is_protected=True)
-        else:
-            self.update_profile(profile_id, pin_hash=None, is_protected=False)
+            recovery = self.generate_recovery_code()
+            self.update_profile(
+                profile_id,
+                pin_hash=hash_pin(pin),
+                recovery_hash=hash_pin(recovery),
+                is_protected=True,
+            )
+            return recovery
+        self.update_profile(
+            profile_id, pin_hash=None, recovery_hash=None,
+            is_protected=False,
+        )
+        return None
 
     def remove_profile(self, profile_id: str) -> None:
         with db.transaction() as c:
@@ -312,3 +338,17 @@ class ProfileManager(GObject.GObject):
 
     def generate_recovery_code(self) -> str:
         return "-".join(secrets.token_hex(2).upper() for _ in range(4))
+
+    def try_recovery_code(self, profile_id: str, code: str) -> bool:
+        """Verify the recovery code matches the stored hash.
+
+        Doesn't burn an attempt against the cooldown counter — the
+        recovery code is the cooldown bypass.
+        """
+        row = db.conn().execute(
+            "SELECT recovery_hash FROM profiles WHERE id = ?",
+            (profile_id,),
+        ).fetchone()
+        if row is None or not row["recovery_hash"]:
+            return False
+        return verify_pin(code.strip().upper(), row["recovery_hash"])

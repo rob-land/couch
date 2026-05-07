@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     avatar TEXT,
     is_protected INTEGER NOT NULL DEFAULT 0,
     pin_hash TEXT,
+    recovery_hash TEXT,
     is_kid INTEGER NOT NULL DEFAULT 0,
     max_content_rating TEXT,
     sort_order INTEGER NOT NULL DEFAULT 0,
@@ -169,6 +170,10 @@ def _migrate(c: sqlite3.Connection) -> None:
     cols = {r["name"] for r in c.execute("PRAGMA table_info(watchlist)")}
     if cols and "item_json" not in cols:
         c.execute("DROP TABLE watchlist")
+    # profiles gained a recovery_code_hash column for PIN reset.
+    pcols = {r["name"] for r in c.execute("PRAGMA table_info(profiles)")}
+    if pcols and "recovery_hash" not in pcols:
+        c.execute("ALTER TABLE profiles ADD COLUMN recovery_hash TEXT")
 
 
 def conn() -> sqlite3.Connection:
