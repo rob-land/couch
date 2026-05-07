@@ -370,6 +370,68 @@ care about.
 - [ ] Pressing the Home key during playback exits to the previous
       screen (same as Back).
 
+## Sixth auto-pilot pass
+
+### Availability indicator on discovery tiles
+
+- [ ] Each Trending / Suggested / Trakt-Watchlist tile shows
+      either "✓ In library" (green pill, tooltip lists matching
+      sources) or "Not in library" (subdued pill).
+
+### Multi-source detail picker
+
+- [ ] When the same canonical_id is on >1 configured source, the
+      detail page shows a "Play from: <source>" MenuButton next to
+      Play. Switching it routes Play through that source.
+
+### Local taste clustering rail
+
+- [ ] After watching a few items in a single genre, home shows
+      "More <Genre>" rail filtered to that genre. Auto-hides when
+      no signal.
+
+### Profile recovery code
+
+- [ ] Setting a PIN on a profile pops a one-time dialog showing
+      a "AB12-CD34-EF56-7890"-style recovery code with "I've
+      saved it" confirm.
+- [ ] PIN entry dialog has a "Forgot PIN — use recovery code"
+      link that walks through verify → set new PIN.
+
+### Trakt watchlist rail
+
+- [ ] Profile with a connected Trakt token sees a "Your Trakt
+      Watchlist" rail on home. Tiles get availability indicators.
+
+### Subtitle delay slider
+
+- [ ] Subtitles popover has a sub-delay slider (-5s to +5s) below
+      the size slider. Marks at -3 / 0 / +3 are clickable.
+
+### Library genre chips
+
+- [ ] Each library tab shows a genre chip row when ≥2 distinct
+      genres show up in the loaded items. Selecting a chip filters
+      the visible grid; "All" clears.
+
+### Show detail Smart Play button
+
+- [ ] Opening a show detail rewrites the Play label to
+      "Resume S01E03 — 12m left" or "Play S01E04" based on Jellyfin
+      NextUp; Play hits that episode rather than the show.
+
+### Source reorder
+
+- [ ] Settings → Sources rows have ↑/↓ arrows. Tapping changes
+      sort_order; affects merge order in rails and default in the
+      multi-source picker.
+
+### Setup wizard Trakt step
+
+- [ ] First-run setup with Trakt creds configured shows a
+      "Connect Trakt (optional)" button after a profile exists.
+      Successful connect updates the label to "Trakt connected ✓".
+
 
 
 - Diagonal-tear / shutter scanline artifact during playback on
