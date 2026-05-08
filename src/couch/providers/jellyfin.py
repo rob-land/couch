@@ -606,15 +606,27 @@ class JellyfinProvider(MediaProvider):
         self, credentials: dict[str, Any] | None,
     ) -> dict[tuple[str, str], MediaItem] | None:
         import asyncio
+        from time import monotonic
         creds_key = (credentials or {}).get("user_id") or ""
         lock = self.__dict__.setdefault("_index_lock", asyncio.Lock())
         async with lock:
             cached = getattr(self, "_index_cache", None)
             if cached and cached.get("user") == creds_key:
-                from time import monotonic
                 if monotonic() - cached["at"] < self._INDEX_TTL_SECONDS:
                     return cached["index"]
-            return await self._build_provider_index(credentials, creds_key)
+            built = await self._build_provider_index(credentials, creds_key)
+            # Cache failures briefly so 24 concurrent probes don't all
+            # serially retry a slow / unreachable server. 60s is short
+            # enough that recovery feels prompt; long enough to avoid
+            # the stampede.
+            if built is None:
+                self._index_cache = {  # type: ignore[attr-defined]
+                    "user": creds_key,
+                    "at": monotonic() - (self._INDEX_TTL_SECONDS - 60),
+                    "index": {},
+                }
+                return {}
+            return built
 
     async def _build_provider_index(
         self, credentials: dict[str, Any] | None, creds_key: str,
@@ -625,31 +637,46 @@ class JellyfinProvider(MediaProvider):
             return None
         index: dict[tuple[str, str], MediaItem] = {}
 
-        # Fetch a flat catalog of movies + series once. Pagination is
-        # automatic up to a generous cap; most home libraries fit
-        # well under it.
-        params = {
-            "Recursive": "true",
-            "IncludeItemTypes": "Movie,Series",
-            "Fields": _INCLUDE_FIELDS,
-            "Limit": 5000,
-        }
-        try:
-            data = await self._get(
-                f"/Users/{user_id}/Items", credentials, params=params,
-            )
-        except ProviderError as exc:
-            debug.log("provider-index fetch failed: %s", exc)
-            return None
-        items = (data or {}).get("Items") or []
-        for it in items:
-            prov_ids = it.get("ProviderIds") or {}
-            for k, v in prov_ids.items():
-                if not v:
-                    continue
-                index[(k.lower(), str(v).lower())] = self._make_item(it)
-        debug.log("provider-index built: %d items, %d ids",
-                  len(items), len(index))
+        # Slim Fields: only what _make_item actually consumes plus the
+        # ProviderIds we're keying by. Genres/People/Chapters are
+        # heavy and unused in the lookup-result MediaItem.
+        slim_fields = (
+            "Overview,UserData,RunTimeTicks,ProductionYear,"
+            "OfficialRating,ProviderIds,SeriesId,ParentIndexNumber,"
+            "IndexNumber,SeriesName"
+        )
+        # Page through the library so a single request doesn't have
+        # to materialize thousands of items at once.
+        page_size = 500
+        offset = 0
+        while True:
+            params = {
+                "Recursive": "true",
+                "IncludeItemTypes": "Movie,Series",
+                "Fields": slim_fields,
+                "Limit": page_size,
+                "StartIndex": offset,
+            }
+            try:
+                data = await self._get(
+                    f"/Users/{user_id}/Items", credentials, params=params,
+                )
+            except ProviderError as exc:
+                debug.log("provider-index fetch failed: %s", exc)
+                return None
+            page = (data or {}).get("Items") or []
+            for it in page:
+                prov_ids = it.get("ProviderIds") or {}
+                for k, v in prov_ids.items():
+                    if not v:
+                        continue
+                    index[(k.lower(), str(v).lower())] = self._make_item(it)
+            if len(page) < page_size:
+                break
+            offset += page_size
+            if offset > 50_000:  # sanity stop
+                break
+        debug.log("provider-index built: %d ids", len(index))
         self._index_cache = {  # type: ignore[attr-defined]
             "user": creds_key,
             "at": __import__("time").monotonic(),
