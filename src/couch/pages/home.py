@@ -333,6 +333,18 @@ class HomePage(Adw.NavigationPage):
         self._rails_box.append(trakt_wl)
         self._rails.append(trakt_wl)
 
+        # Recently watched on Trakt (across devices).
+        trakt_history = CouchRail(
+            "Recently Watched on Trakt",
+            orientation="poster",
+            loader=lambda: self._agg.trakt_history(
+                self._profile, limit=24,
+            ),
+        )
+        trakt_history.connect("item-activated", self._on_trending_activated)
+        self._rails_box.append(trakt_history)
+        self._rails.append(trakt_history)
+
         # Local taste clustering: pick the user's most-watched genre
         # and surface a "More <Genre>" rail filtered to it. Pure
         # local data, no external API.

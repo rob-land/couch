@@ -172,6 +172,54 @@ class ContentAggregator:
         )
         return items[:limit]
 
+    async def trakt_history(self, profile: Profile,
+                            limit: int = 24) -> list[MediaItem]:
+        """User's recent Trakt history (watched-anywhere).
+
+        Distinct from local Continue Watching — covers items watched
+        on other devices / services scrobbled to Trakt.
+        """
+        import asyncio
+        from . import metadata, trakt
+        hits = await trakt.user_history(profile.id, limit=limit * 2)
+        # Trakt returns episodes individually; collapse so a binge of
+        # one show doesn't fill the rail with the same poster.
+        seen: set[str] = set()
+        out: list[MediaItem] = []
+        for hit in hits:
+            ids = hit.get("ids") or {}
+            tmdb_id = ids.get("tmdb")
+            title = hit.get("title") or ""
+            if not title or not tmdb_id:
+                continue
+            key = f"tmdb:{tmdb_id}"
+            if key in seen:
+                continue
+            seen.add(key)
+            kind = hit.get("kind", "movie")
+            out.append(MediaItem(
+                provider_id="",
+                provider_item_id=str(tmdb_id),
+                title=title,
+                content_type=(ContentType.SHOW if kind == "show"
+                              else ContentType.MOVIE),
+                description=hit.get("overview") or "",
+                year=hit.get("year"),
+                canonical_id=key,
+                extras={"trakt_history": True,
+                        "imdb_id": ids.get("imdb"),
+                        "watched_at": hit.get("watched_at")},
+            ))
+            if len(out) >= limit:
+                break
+        if metadata.tmdb_token() and out:
+            await asyncio.gather(
+                *[self._attach_tmdb_image(it) for it in out],
+                return_exceptions=True,
+            )
+        await self._probe_availability(profile, out)
+        return out
+
     async def trakt_watchlist(self, profile: Profile,
                               limit: int = 24) -> list[MediaItem]:
         """Items on the active profile's Trakt watchlist.

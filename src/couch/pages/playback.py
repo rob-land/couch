@@ -209,6 +209,17 @@ class PlaybackPage(Adw.NavigationPage):
         )
         controls.append(self._audio_btn)
 
+        self._speed_btn = Gtk.MenuButton(label="1×")
+        self._speed_btn.add_css_class("circular")
+        self._speed_btn.set_tooltip_text("Playback speed")
+        self._speed_popover = Gtk.Popover()
+        self._speed_btn.set_popover(self._speed_popover)
+        self._speed_btn.connect(
+            "notify::active",
+            lambda b, _p: self._populate_speed_picker() if b.get_active() else None,
+        )
+        controls.append(self._speed_btn)
+
         self._sleep_btn = Gtk.MenuButton(
             icon_name="alarm-symbolic",
         )
@@ -445,6 +456,13 @@ class PlaybackPage(Adw.NavigationPage):
                 self._mpv["sub-delay"] = float(saved_delay)
             except Exception as exc:
                 debug.exception("restore sub delay failed", exc)
+        saved_speed = db.get_setting("playback.speed")
+        if saved_speed:
+            try:
+                self._mpv.speed = float(saved_speed)
+                self._speed_btn.set_label(f"{float(saved_speed):g}×")
+            except Exception as exc:
+                debug.exception("restore speed failed", exc)
 
         self._mpv.observe_property("time-pos", self._on_time_pos)
         self._mpv.observe_property("duration", self._on_duration)
@@ -1143,6 +1161,41 @@ class PlaybackPage(Adw.NavigationPage):
         click.connect("released", lambda *_: _activate())
         row.add_controller(click)
         listbox.append(row)
+
+    _SPEED_PRESETS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
+
+    def _populate_speed_picker(self) -> None:
+        listbox = Gtk.ListBox()
+        listbox.add_css_class("couch-track-picker")
+        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        try:
+            current = float((self._mpv and self._mpv["speed"]) or 1.0)
+        except Exception:
+            current = 1.0
+        for s in self._SPEED_PRESETS:
+            row = Gtk.ListBoxRow()
+            row.add_css_class("couch-track-row")
+            label = f"● {s:g}×" if abs(s - current) < 0.01 else f"   {s:g}×"
+            row.set_child(Gtk.Label(label=label, xalign=0.0,
+                                    margin_top=10, margin_bottom=10,
+                                    margin_start=14, margin_end=14))
+            click = Gtk.GestureClick()
+            click.connect("released", lambda *_, v=s: self._set_speed(v))
+            row.add_controller(click)
+            listbox.append(row)
+        self._speed_popover.set_child(listbox)
+
+    def _set_speed(self, value: float) -> None:
+        if self._mpv is None:
+            return
+        try:
+            self._mpv.speed = value
+        except Exception as exc:
+            debug.exception("set speed failed", exc)
+            return
+        db.set_setting("playback.speed", str(value))
+        self._speed_btn.set_label(f"{value:g}×")
+        self._speed_popover.popdown()
 
     def _populate_sleep_picker(self) -> None:
         listbox = Gtk.ListBox()

@@ -286,6 +286,56 @@ async def user_watchlist(profile_id: str,
     return out[:limit]
 
 
+async def user_history(profile_id: str,
+                       limit: int = 24) -> list[dict[str, Any]]:
+    """Recent /sync/history entries for the user, flattened.
+
+    Returns Trakt watch-history items mixed across types. Each entry
+    has ``kind``, ``title``, ``year``, ``ids``, plus ``watched_at``
+    so callers can preserve recency order.
+    """
+    if not is_configured():
+        return []
+    token = stored_token(profile_id)
+    if not token or not token.get("access_token"):
+        return []
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token['access_token']}",
+        "trakt-api-version": "2",
+        "trakt-api-key": metadata.trakt_client_id() or "",
+    }
+    out: list[dict[str, Any]] = []
+    async with httpx.AsyncClient(base_url=_API, timeout=10.0,
+                                  headers=headers) as c:
+        try:
+            r = await c.get("/sync/history", params={"limit": limit})
+            if r.status_code != 200:
+                return []
+        except httpx.HTTPError as exc:
+            debug.exception("trakt /sync/history failed", exc)
+            return []
+        for entry in r.json() or []:
+            kind = "movie" if entry.get("type") == "movie" else (
+                "show" if entry.get("type") in ("episode", "show") else None
+            )
+            if kind is None:
+                continue
+            inner = (entry.get("movie") if kind == "movie"
+                     else entry.get("show"))
+            if not inner:
+                continue
+            out.append({
+                "kind": kind,
+                "title": inner.get("title"),
+                "year": inner.get("year"),
+                "ids": inner.get("ids") or {},
+                "overview": inner.get("overview") or "",
+                "watched_at": entry.get("watched_at"),
+            })
+    return out[:limit]
+
+
 async def recommendations(profile_id: str,
                           limit: int = 24) -> list[dict[str, Any]]:
     """Personalized Trakt recs for ``profile_id``.
