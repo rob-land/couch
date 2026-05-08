@@ -142,8 +142,12 @@ class CouchApplication(Adw.Application):
             version=VERSION,
             developer_name="Couch contributors",
             license_type=Gtk.License.GPL_3_0,
-            issue_url="https://github.com/anthropics/claude-code/issues",
-            website="https://land.rob/couch",
+            issue_url="https://codeberg.org/robland/couch/issues",
+            website="https://codeberg.org/robland/couch",
+            comments=(
+                "Open source 10-foot TV streaming shell.\n"
+                "Privacy-respecting, locally-controlled."
+            ),
         )
         about.present(self.props.active_window)
 

@@ -126,6 +126,37 @@ class SettingsPage(Adw.NavigationPage):
         )
         appearance_group.add(apps_row)
 
+        rails_group = Adw.PreferencesGroup(
+            title="Home rails",
+            description=(
+                "Hide discovery rails you don't use. Library type "
+                "rails (Movies / Shows / Music) and Continue "
+                "Watching are always shown."
+            ),
+        )
+        self._page.add(rails_group)
+        for rail_key, rail_label in [
+            ("watchlist",  "Watchlist"),
+            ("recently_added", "Recently Added"),
+            ("trending",   "Trending This Week (TMDB)"),
+            ("suggested",  "Suggested for You (Trakt)"),
+            ("trakt_watchlist", "Your Trakt Watchlist"),
+            ("trakt_history",   "Recently Watched on Trakt"),
+            ("taste",      "More <your top genre>"),
+        ]:
+            row = Adw.SwitchRow(title=rail_label)
+            row.set_active(
+                (db.get_setting(f"home.rail.{rail_key}") or "1") != "0",
+            )
+            row.connect(
+                "notify::active",
+                lambda r, _p, k=rail_key: db.set_setting(
+                    f"home.rail.{k}",
+                    "1" if r.get_active() else "0",
+                ),
+            )
+            rails_group.add(row)
+
         playback_group = Adw.PreferencesGroup(title="Playback")
         self._page.add(playback_group)
 

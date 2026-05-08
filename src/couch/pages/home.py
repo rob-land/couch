@@ -287,6 +287,10 @@ class HomePage(Adw.NavigationPage):
         ("Peacock", "applications-multimedia-symbolic"),
     )
 
+    def _rail_enabled(self, key: str) -> bool:
+        from .. import db as _db
+        return (_db.get_setting(f"home.rail.{key}") or "1") != "0"
+
     def _build_rails(self) -> None:
         self._rails: list[CouchRail] = []
 
@@ -302,84 +306,85 @@ class HomePage(Adw.NavigationPage):
         async def _load_watchlist():
             return self._watchlist.list(self._profile.id)
 
-        self._watchlist_rail = CouchRail(
-            "Watchlist",
-            orientation="poster",
-            loader=_load_watchlist,
-        )
-        self._watchlist_rail.connect("item-activated", self._forward)
-        self._rails_box.append(self._watchlist_rail)
-        self._rails.append(self._watchlist_rail)
+        if self._rail_enabled("watchlist"):
+            self._watchlist_rail = CouchRail(
+                "Watchlist",
+                orientation="poster",
+                loader=_load_watchlist,
+            )
+            self._watchlist_rail.connect("item-activated", self._forward)
+            self._rails_box.append(self._watchlist_rail)
+            self._rails.append(self._watchlist_rail)
+        else:
+            self._watchlist_rail = None
 
-        recently_added = CouchRail(
-            "Recently Added",
-            orientation="poster",
-            loader=lambda: self._agg.recently_added(self._profile, limit=24),
-        )
-        recently_added.connect("item-activated", self._forward)
-        self._rails_box.append(recently_added)
-        self._rails.append(recently_added)
+        if self._rail_enabled("recently_added"):
+            recently_added = CouchRail(
+                "Recently Added",
+                orientation="poster",
+                loader=lambda: self._agg.recently_added(self._profile, limit=24),
+            )
+            recently_added.connect("item-activated", self._forward)
+            self._rails_box.append(recently_added)
+            self._rails.append(recently_added)
 
-        # TMDB-powered Trending rail. Hidden when no TMDB token is
-        # configured (the loader returns an empty list and the rail
-        # auto-hides).
-        trending = CouchRail(
-            "Trending This Week",
-            orientation="poster",
-            loader=lambda: self._agg.trending(self._profile, limit=24),
-        )
-        trending.connect("item-activated", self._on_trending_activated)
-        self._rails_box.append(trending)
-        self._rails.append(trending)
+        if self._rail_enabled("trending"):
+            trending = CouchRail(
+                "Trending This Week",
+                orientation="poster",
+                loader=lambda: self._agg.trending(self._profile, limit=24),
+            )
+            trending.connect("item-activated", self._on_trending_activated)
+            self._rails_box.append(trending)
+            self._rails.append(trending)
 
-        # Trakt-personalized recommendations. Hidden until the active
-        # profile connects Trakt.
-        suggested = CouchRail(
-            "Suggested for You",
-            orientation="poster",
-            loader=lambda: self._agg.trakt_recommendations(
-                self._profile, limit=24,
-            ),
-        )
-        suggested.connect("item-activated", self._on_trending_activated)
-        self._rails_box.append(suggested)
-        self._rails.append(suggested)
+        if self._rail_enabled("suggested"):
+            suggested = CouchRail(
+                "Suggested for You",
+                orientation="poster",
+                loader=lambda: self._agg.trakt_recommendations(
+                    self._profile, limit=24,
+                ),
+            )
+            suggested.connect("item-activated", self._on_trending_activated)
+            self._rails_box.append(suggested)
+            self._rails.append(suggested)
 
-        # Trakt watchlist (the user's, distinct from local Watchlist).
-        trakt_wl = CouchRail(
-            "Your Trakt Watchlist",
-            orientation="poster",
-            loader=lambda: self._agg.trakt_watchlist(
-                self._profile, limit=24,
-            ),
-        )
-        trakt_wl.connect("item-activated", self._on_trending_activated)
-        self._rails_box.append(trakt_wl)
-        self._rails.append(trakt_wl)
+        if self._rail_enabled("trakt_watchlist"):
+            trakt_wl = CouchRail(
+                "Your Trakt Watchlist",
+                orientation="poster",
+                loader=lambda: self._agg.trakt_watchlist(
+                    self._profile, limit=24,
+                ),
+            )
+            trakt_wl.connect("item-activated", self._on_trending_activated)
+            self._rails_box.append(trakt_wl)
+            self._rails.append(trakt_wl)
 
-        # Recently watched on Trakt (across devices).
-        trakt_history = CouchRail(
-            "Recently Watched on Trakt",
-            orientation="poster",
-            loader=lambda: self._agg.trakt_history(
-                self._profile, limit=24,
-            ),
-        )
-        trakt_history.connect("item-activated", self._on_trending_activated)
-        self._rails_box.append(trakt_history)
-        self._rails.append(trakt_history)
+        if self._rail_enabled("trakt_history"):
+            trakt_history = CouchRail(
+                "Recently Watched on Trakt",
+                orientation="poster",
+                loader=lambda: self._agg.trakt_history(
+                    self._profile, limit=24,
+                ),
+            )
+            trakt_history.connect("item-activated", self._on_trending_activated)
+            self._rails_box.append(trakt_history)
+            self._rails.append(trakt_history)
 
-        # Local taste clustering: pick the user's most-watched genre
-        # and surface a "More <Genre>" rail filtered to it. Pure
-        # local data, no external API.
-        self._taste_rail = CouchRail(
-            "More like what you watch",
-            orientation="poster",
-            loader=self._load_taste,
-        )
-        self._taste_rail.connect("item-activated", self._forward)
-        self._rails_box.append(self._taste_rail)
-        self._rails.append(self._taste_rail)
+        if self._rail_enabled("taste"):
+            self._taste_rail = CouchRail(
+                "More like what you watch",
+                orientation="poster",
+                loader=self._load_taste,
+            )
+            self._taste_rail.connect("item-activated", self._forward)
+            self._rails_box.append(self._taste_rail)
+            self._rails.append(self._taste_rail)
+        else:
+            self._taste_rail = None
 
         for ctype, title in [
             (ContentType.MOVIE, "Movies"),
@@ -457,7 +462,7 @@ class HomePage(Adw.NavigationPage):
         self._rails_box.append(section)
 
     def _on_watchlist_changed(self, profile_id: str) -> None:
-        if profile_id == self._profile.id:
+        if profile_id == self._profile.id and self._watchlist_rail is not None:
             self._watchlist_rail.reload()
 
     async def _load_taste(self) -> list[MediaItem]:
