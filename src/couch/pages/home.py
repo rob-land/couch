@@ -119,6 +119,17 @@ class HomePage(Adw.NavigationPage):
         self._banner.set_revealed(False)
         toolbar.add_top_bar(self._banner)
 
+        # Separate banner for source-reachability errors (network down,
+        # server unreachable). Distinct from the sign-in banner so the
+        # two messages don't fight for the slot.
+        self._error_banner = Adw.Banner()
+        self._error_banner.set_revealed(False)
+        self._error_banner.set_button_label("Retry")
+        self._error_banner.connect(
+            "button-clicked", lambda *_: self.reload_rails(),
+        )
+        toolbar.add_top_bar(self._error_banner)
+
         # Stack toggles between the rails (when at least one populates)
         # and a friendly empty state for fresh setups.
         self._content_stack = Gtk.Stack()
@@ -245,6 +256,19 @@ class HomePage(Adw.NavigationPage):
         self._content_stack.set_visible_child_name(
             "rails" if any_visible else "empty",
         )
+        # Surface any source errors collected during the rail loaders.
+        errs = getattr(self._agg, "source_errors", {}) or {}
+        if errs:
+            names = []
+            for sid, _msg in errs.items():
+                cfg = self._sources.config(sid)
+                names.append(cfg.display_name if cfg else sid)
+            self._error_banner.set_title(
+                "Couldn't reach " + ", ".join(names),
+            )
+            self._error_banner.set_revealed(True)
+        else:
+            self._error_banner.set_revealed(False)
 
     # ------------------------------------------------------------------
     # rails
@@ -383,8 +407,11 @@ class HomePage(Adw.NavigationPage):
 
         # Apps row: placeholders for commercial streaming services that
         # can't be integrated as native sources (DRM-bound). Wiring to
-        # browser/Waydroid happens in Phase 6.
-        self._build_apps_row()
+        # browser/Waydroid happens in Phase 6. User can hide via
+        # Settings → Appearance.
+        from .. import db as _db
+        if (_db.get_setting("home.show_apps_row") or "1") != "0":
+            self._build_apps_row()
 
     def _build_apps_row(self) -> None:
         section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)

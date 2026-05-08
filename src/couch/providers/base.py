@@ -197,3 +197,8 @@ class MediaProvider(abc.ABC):
     async def close(self) -> None:
         """Release any pooled clients. Default: no-op."""
         return None
+
+    def invalidate_caches(self) -> None:
+        """Drop any locally-cached state (e.g. library index) so the
+        next query forces a fresh fetch. Default: no-op."""
+        return None

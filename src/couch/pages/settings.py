@@ -110,6 +110,22 @@ class SettingsPage(Adw.NavigationPage):
         )
         appearance_group.add(scheme_row)
 
+        apps_row = Adw.SwitchRow(
+            title="Show Apps row on home",
+            subtitle="Placeholders for commercial streaming services",
+        )
+        apps_row.set_active(
+            (db.get_setting("home.show_apps_row") or "1") != "0",
+        )
+        apps_row.connect(
+            "notify::active",
+            lambda r, _p: db.set_setting(
+                "home.show_apps_row",
+                "1" if r.get_active() else "0",
+            ),
+        )
+        appearance_group.add(apps_row)
+
         playback_group = Adw.PreferencesGroup(title="Playback")
         self._page.add(playback_group)
 
@@ -216,6 +232,24 @@ class SettingsPage(Adw.NavigationPage):
         )
         clear_history_row.add_suffix(clear_history_btn)
         privacy_group.add(clear_history_row)
+
+        refresh_idx_row = Adw.ActionRow(
+            title="Refresh source index",
+            subtitle=(
+                "Re-scans configured sources for newly-added items. "
+                "Useful after adding things on the server."
+            ),
+        )
+        refresh_idx_row.set_activatable(True)
+        refresh_idx_btn = Gtk.Button(label="Refresh")
+        refresh_idx_btn.add_css_class("flat")
+        refresh_idx_btn.set_valign(Gtk.Align.CENTER)
+        refresh_idx_btn.connect(
+            "clicked",
+            lambda *_: self._refresh_source_index(),
+        )
+        refresh_idx_row.add_suffix(refresh_idx_btn)
+        privacy_group.add(refresh_idx_row)
 
         about_group = Adw.PreferencesGroup(title="About")
         self._page.add(about_group)
@@ -453,6 +487,19 @@ class SettingsPage(Adw.NavigationPage):
             sm.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
         else:
             sm.set_color_scheme(Adw.ColorScheme.PREFER_DARK)
+
+    def _refresh_source_index(self) -> None:
+        # Walk every configured source and tell its provider to drop
+        # cached state. Next probe rebuilds.
+        for cfg in self._sources.configs():
+            try:
+                prov = self._sources.provider(cfg.id)
+            except Exception:
+                continue
+            try:
+                prov.invalidate_caches()
+            except Exception:
+                pass
 
     def _clear_local_watch_history(self) -> None:
         if self._active is None:

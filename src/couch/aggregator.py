@@ -48,6 +48,10 @@ class ContentAggregator:
                  profiles: ProfileManager) -> None:
         self.sources = sources
         self.profiles = profiles
+        # Per-source last error message — populated whenever a query
+        # raises ProviderError. Cleared on the next successful query
+        # for that source. Home polls this to render the error banner.
+        self.source_errors: dict[str, str] = {}
 
     # ------------------------------------------------------------------
     # filters
@@ -103,12 +107,17 @@ class ContentAggregator:
         async def _safe(sid: str, prov: MediaProvider,
                         creds: dict[str, Any] | None) -> list[MediaItem]:
             try:
-                return await per_source(prov, creds)
+                result = await per_source(prov, creds)
+                # Clear sticky error on first success.
+                self.source_errors.pop(sid, None)
+                return result
             except ProviderError as exc:
                 debug.exception(f"{sid} query failed", exc)
+                self.source_errors[sid] = str(exc) or type(exc).__name__
                 return []
             except Exception as exc:  # pragma: no cover
                 debug.exception(f"{sid} query crashed", exc)
+                self.source_errors[sid] = str(exc) or type(exc).__name__
                 return []
 
         results = await asyncio.gather(

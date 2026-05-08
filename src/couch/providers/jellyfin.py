@@ -581,6 +581,11 @@ class JellyfinProvider(MediaProvider):
             return None
         return self._make_item(items[0])
 
+    def invalidate_caches(self) -> None:
+        # Drop the library-id index so the next availability probe
+        # rebuilds it. Doesn't touch the auth state or http client.
+        self.__dict__.pop("_index_cache", None)
+
     async def find_by_canonical_id(
         self, canonical_id: str, credentials: dict[str, Any] | None,
     ) -> MediaItem | None:
