@@ -142,7 +142,7 @@ class SettingsPage(Adw.NavigationPage):
             ("suggested",  "Suggested for You (Trakt)"),
             ("trakt_watchlist", "Your Trakt Watchlist"),
             ("trakt_history",   "Recently Watched on Trakt"),
-            ("taste",      "More <your top genre>"),
+            ("taste",      "More like what you watch"),
         ]:
             row = Adw.SwitchRow(title=rail_label)
             row.set_active(

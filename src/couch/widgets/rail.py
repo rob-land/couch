@@ -136,23 +136,34 @@ class CouchRail(Gtk.Box):
         ):
             sw = sw.get_parent()
         if sw is None:
+            debug.log("rail-scroll: no outer scroller found")
             return
         adj = sw.get_vadjustment()
         if adj is None:
             return
+        title_text = (self._title_label.get_text()
+                      if hasattr(self, "_title_label") else "?")
         ok, bounds = self.compute_bounds(sw.get_child() or sw)
         if not ok:
+            debug.log("rail-scroll %r: compute_bounds failed", title_text)
             return
         # clamp_page scrolls just enough to put [lower, upper] in the
         # viewport. No-op when the range is already visible — so a
         # focused tile in an already-visible rail won't redundantly
         # snap the page.
+        debug.log(
+            "rail-scroll %r: y=%.0f h=%.0f adj=%.0f page=%.0f upper=%.0f",
+            title_text, bounds.get_y(), bounds.get_height(),
+            adj.get_value(), adj.get_page_size(), adj.get_upper(),
+        )
         # Pad upward by 8px so the rail title isn't pinned right
         # against the viewport edge — gives breathing room.
         adj.clamp_page(
             max(0.0, bounds.get_y() - 8),
             bounds.get_y() + bounds.get_height(),
         )
+        debug.log("rail-scroll %r: after adj=%.0f",
+                  title_text, adj.get_value())
 
     def _on_error(self, exc: BaseException) -> None:
         debug.exception("rail loader failed", exc)
