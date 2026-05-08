@@ -158,8 +158,32 @@ class CouchWindow(Adw.ApplicationWindow):
         active = self.profiles.active
         if active is None:
             return
-        # Stash the home scroll position so popping back lands the
-        # user where they left off in the rails.
+        # Tiles from Trending / Suggested / TMDB search have empty
+        # provider_id but a canonical_id; if a local source actually
+        # has the title, swap to that item so the Play button works
+        # without the user picking a source.
+        if not item.provider_id and item.canonical_id:
+            async def _resolve():
+                return await self.aggregator.all_matches(
+                    active, item.canonical_id,
+                )
+
+            def _on_matches(matches):
+                if matches:
+                    self._push_detail_page(matches[0], active)
+                else:
+                    self._push_detail_page(item, active)
+
+            from . import async_loop
+            async_loop.run_async(
+                _resolve(),
+                on_result=_on_matches,
+                on_error=lambda *_: self._push_detail_page(item, active),
+            )
+            return
+        self._push_detail_page(item, active)
+
+    def _push_detail_page(self, item: MediaItem, active: Profile) -> None:
         if self._home_page is not None:
             self._home_scroll = self._home_page.save_scroll()
         page = DetailPage(item, self.sources, self.profiles,
