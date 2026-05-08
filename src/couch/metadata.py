@@ -138,6 +138,12 @@ class TMDBClient:
         data = await self._get(f"/{kind}/{tmdb_id}/videos")
         return (data or {}).get("results") or []
 
+    async def search_multi(self, query: str) -> list[dict[str, Any]]:
+        """Search TMDB for movies + TV (multi). Each hit has
+        media_type: 'movie' | 'tv' | 'person'."""
+        data = await self._get("/search/multi", params={"query": query})
+        return (data or {}).get("results") or []
+
     async def _get(self, path: str,
                    params: dict[str, Any] | None = None) -> Any:
         try:

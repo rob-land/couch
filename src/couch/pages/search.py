@@ -154,7 +154,21 @@ class SearchPage(Adw.NavigationPage):
         token = self._inflight_token
 
         async def _go():
-            return await self._agg.search(self._profile, query)
+            local = await self._agg.search(self._profile, query)
+            # Augment with TMDB hits when local results are sparse,
+            # so the user sees discoverable matches even if their
+            # library doesn't carry the title yet.
+            if len(local) < 12:
+                tmdb = await self._agg.search_tmdb(
+                    self._profile, query, limit=24,
+                )
+                # Drop TMDB hits whose canonical_id duplicates a
+                # local result.
+                seen = {it.canonical_id for it in local
+                        if it.canonical_id}
+                tmdb = [it for it in tmdb if it.canonical_id not in seen]
+                return local + tmdb
+            return local
 
         async_loop.run_async(
             _go(),

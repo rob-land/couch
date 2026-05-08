@@ -173,6 +173,60 @@ class ContentAggregator:
             lambda p, c: p.search(query, c),
         )
 
+    async def search_tmdb(self, profile: Profile, query: str,
+                          limit: int = 24) -> list[MediaItem]:
+        """TMDB /search/multi for ``query``, returned as MediaItems
+        with provider_id="" and canonical_id="tmdb:N".
+
+        Empty when no TMDB token configured. Includes availability
+        probe so existing-in-library hits get the green badge.
+        """
+        import asyncio
+        from . import metadata
+        token = metadata.tmdb_token()
+        if not token:
+            return []
+        client = metadata.TMDBClient(token)
+        try:
+            try:
+                hits = await client.search_multi(query)
+            except Exception:
+                hits = []
+        finally:
+            await client.close()
+        out: list[MediaItem] = []
+        for hit in hits[:limit]:
+            mt = hit.get("media_type")
+            if mt not in ("movie", "tv"):
+                continue
+            tmdb_id = hit.get("id")
+            title = hit.get("title") or hit.get("name") or ""
+            if not title or not tmdb_id:
+                continue
+            year = None
+            date = (hit.get("release_date")
+                    or hit.get("first_air_date") or "")
+            if len(date) >= 4:
+                try:
+                    year = int(date[:4])
+                except ValueError:
+                    pass
+            out.append(MediaItem(
+                provider_id="",
+                provider_item_id=f"tmdb:{tmdb_id}",
+                title=title,
+                content_type=(ContentType.SHOW if mt == "tv"
+                              else ContentType.MOVIE),
+                description=hit.get("overview") or "",
+                year=year,
+                poster_url=metadata.poster_url(hit.get("poster_path")),
+                backdrop_url=metadata.backdrop_url(hit.get("backdrop_path")),
+                canonical_id=f"tmdb:{tmdb_id}",
+                extras={"tmdb_search": True, "tmdb_kind": mt},
+            ))
+        await self._probe_availability(profile, out)
+        return out
+
     async def recently_added(self, profile: Profile,
                              limit: int = 24) -> list[MediaItem]:
         items = await self._gather(

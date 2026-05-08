@@ -9,11 +9,24 @@ from __future__ import annotations
 
 from typing import Callable
 
-from gi.repository import Adw, GObject, Gtk
+from gi.repository import Adw, Gdk, GObject, Gtk
 
 from .. import db, input as input_  # noqa: A005 — module name shadow is fine
 from ..profile import Profile, ProfileManager
 from ..widgets.profile_avatar import CouchProfileAvatar
+
+
+_DIGIT_KEYS = {
+    Gdk.KEY_1: 0, Gdk.KEY_KP_1: 0,
+    Gdk.KEY_2: 1, Gdk.KEY_KP_2: 1,
+    Gdk.KEY_3: 2, Gdk.KEY_KP_3: 2,
+    Gdk.KEY_4: 3, Gdk.KEY_KP_4: 3,
+    Gdk.KEY_5: 4, Gdk.KEY_KP_5: 4,
+    Gdk.KEY_6: 5, Gdk.KEY_KP_6: 5,
+    Gdk.KEY_7: 6, Gdk.KEY_KP_7: 6,
+    Gdk.KEY_8: 7, Gdk.KEY_KP_8: 7,
+    Gdk.KEY_9: 8, Gdk.KEY_KP_9: 8,
+}
 
 
 class ProfilePickerPage(Adw.NavigationPage):
@@ -72,7 +85,21 @@ class ProfilePickerPage(Adw.NavigationPage):
 
         input_.attach(self, self._on_action)
 
+        digit_ctrl = Gtk.EventControllerKey()
+        digit_ctrl.connect("key-pressed", self._on_digit_pressed)
+        self.add_controller(digit_ctrl)
+
         self._rebuild()
+
+    def _on_digit_pressed(self, _ctrl, keyval, _kc, _state) -> bool:
+        idx = _DIGIT_KEYS.get(keyval)
+        if idx is None:
+            return False
+        profiles = self._profiles.all_profiles()
+        if idx >= len(profiles):
+            return False
+        self.emit("profile-chosen", profiles[idx])
+        return True
 
     def _rebuild(self) -> None:
         child = self._row.get_first_child()
