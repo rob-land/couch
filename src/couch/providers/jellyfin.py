@@ -609,22 +609,30 @@ class JellyfinProvider(MediaProvider):
             data = await self._get(
                 f"/Users/{user_id}/Items", credentials, params=params,
             )
-        except ProviderError:
+        except ProviderError as exc:
+            debug.log("avail %s pass1 jf-error: %s", canonical_id, exc)
             return None
         items = (data or {}).get("Items") or []
+        debug.log("avail %s pass1 returned %d", canonical_id, len(items))
         for it in items:
             prov_ids = {k.lower(): str(v).lower()
                         for k, v in (it.get("ProviderIds") or {}).items()}
             if prov_ids.get(scheme.lower()) == value.lower():
+                debug.log("avail %s pass1 hit: %s",
+                          canonical_id, it.get("Name"))
                 return self._make_item(it)
 
         # Pass 2: title + year fallback for libraries where local
         # items aren't tagged with the same external id we asked
         # for (e.g., metadata refresh hasn't happened, or the library
         # only carries imdb ids).
-        return await self._search_by_canonical(
+        result = await self._search_by_canonical(
             scheme, value, credentials, user_id,
         )
+        debug.log("avail %s pass2 -> %s",
+                  canonical_id,
+                  result.title if result else "no-match")
+        return result
 
     async def _search_by_canonical(
         self, scheme: str, value: str,
@@ -633,18 +641,15 @@ class JellyfinProvider(MediaProvider):
         from . import metadata as _md
         token = _md.tmdb_token()
         if not token:
+            debug.log("avail pass2 %s:%s no tmdb token", scheme, value)
             return None
         client = _md.TMDBClient(token)
         try:
-            kind = "tv" if scheme.lower() == "tvdb" else None
-            # For tmdb ids we don't know movie vs tv — try movie then tv.
             tries: list[tuple[str, str]] = []
             if scheme.lower() == "tmdb":
                 tries = [("movie", value), ("tv", value)]
             elif scheme.lower() == "tvdb":
                 tries = [("tv", value)]
-            else:
-                tries = []
             title: str | None = None
             year: int | None = None
             for k, v in tries:
@@ -663,11 +668,14 @@ class JellyfinProvider(MediaProvider):
                         except ValueError:
                             year = None
                     if title:
+                        debug.log("avail pass2 %s:%s tmdb resolved: %r (%s)",
+                                  scheme, value, title, year)
                         break
         finally:
             await client.close()
 
         if not title:
+            debug.log("avail pass2 %s:%s no tmdb title", scheme, value)
             return None
         params = {
             "Recursive": "true",
@@ -682,9 +690,15 @@ class JellyfinProvider(MediaProvider):
             data = await self._get(
                 f"/Users/{user_id}/Items", credentials, params=params,
             )
-        except ProviderError:
+        except ProviderError as exc:
+            debug.log("avail pass2 %s:%s jf-error: %s", scheme, value, exc)
             return None
         items = (data or {}).get("Items") or []
+        debug.log(
+            "avail pass2 %s:%s search %r year=%s -> %d hits: %s",
+            scheme, value, title, year, len(items),
+            [(it.get("Name"), it.get("ProductionYear")) for it in items],
+        )
         norm_title = title.lower()
         for it in items:
             it_title = (it.get("Name") or "").lower()
