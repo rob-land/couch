@@ -147,8 +147,10 @@ class CouchRail(Gtk.Box):
         # viewport. No-op when the range is already visible — so a
         # focused tile in an already-visible rail won't redundantly
         # snap the page.
+        # Pad upward by 8px so the rail title isn't pinned right
+        # against the viewport edge — gives breathing room.
         adj.clamp_page(
-            bounds.get_y(),
+            max(0.0, bounds.get_y() - 8),
             bounds.get_y() + bounds.get_height(),
         )
 

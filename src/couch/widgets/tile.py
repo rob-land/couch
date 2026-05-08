@@ -132,12 +132,15 @@ class CouchTile(Gtk.Button):
 
         # When this tile gains focus, ask the rail it's part of to
         # scroll into view (clamp_page = no-op if already visible).
-        # Defer with idle_add so we run AFTER GTK's own
-        # focus-into-view scroll on the rail's horizontal scroller.
+        # Run on a 50ms timeout — GTK's own focus-into-view scroll
+        # also fires on focus and races our handler if we use plain
+        # idle_add (sometimes wins, sometimes loses depending on
+        # when its idle source was registered). 50ms reliably puts
+        # us after the layout settles.
         focus_ctrl = Gtk.EventControllerFocus()
         focus_ctrl.connect(
             "enter",
-            lambda *_: GLib.idle_add(self._kick_rail_scroll),
+            lambda *_: GLib.timeout_add(50, self._kick_rail_scroll),
         )
         self.add_controller(focus_ctrl)
 
