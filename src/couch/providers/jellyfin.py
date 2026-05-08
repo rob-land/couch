@@ -587,52 +587,75 @@ class JellyfinProvider(MediaProvider):
         if not canonical_id or ":" not in canonical_id:
             return None
         scheme, value = canonical_id.split(":", 1)
-        # Jellyfin's ProviderIds keys are capitalized.
-        scheme_map = {"tmdb": "Tmdb", "tvdb": "Tvdb", "imdb": "Imdb"}
-        key = scheme_map.get(scheme.lower())
-        if not key:
+        index = await self._provider_index(credentials)
+        if index is None:
             return None
+        return index.get((scheme.lower(), value.lower()))
+
+    # ----- Per-source provider-id index ------------------------------
+    #
+    # AnyProviderIdEquals is unreliable across Jellyfin versions — some
+    # silently ignore it and return arbitrary items. Instead, fetch
+    # the whole movie/series catalog once with ProviderIds populated,
+    # build a (scheme, id) -> MediaItem dict, and cache for an hour.
+    # Lookups are then local and exact.
+
+    _INDEX_TTL_SECONDS = 3600
+
+    async def _provider_index(
+        self, credentials: dict[str, Any] | None,
+    ) -> dict[tuple[str, str], MediaItem] | None:
+        import asyncio
+        creds_key = (credentials or {}).get("user_id") or ""
+        lock = self.__dict__.setdefault("_index_lock", asyncio.Lock())
+        async with lock:
+            cached = getattr(self, "_index_cache", None)
+            if cached and cached.get("user") == creds_key:
+                from time import monotonic
+                if monotonic() - cached["at"] < self._INDEX_TTL_SECONDS:
+                    return cached["index"]
+            return await self._build_provider_index(credentials, creds_key)
+
+    async def _build_provider_index(
+        self, credentials: dict[str, Any] | None, creds_key: str,
+    ) -> dict[tuple[str, str], MediaItem] | None:
         try:
             user_id = self._user_id(credentials)
         except ProviderError:
             return None
-        # Pass 1: filter by external id. Verify the response really
-        # carries the id we asked for; some Jellyfin versions silently
-        # ignore AnyProviderIdEquals and return arbitrary items.
+        index: dict[tuple[str, str], MediaItem] = {}
+
+        # Fetch a flat catalog of movies + series once. Pagination is
+        # automatic up to a generous cap; most home libraries fit
+        # well under it.
         params = {
             "Recursive": "true",
-            "Limit": 5,
-            "AnyProviderIdEquals": f"{key}.{value}",
+            "IncludeItemTypes": "Movie,Series",
             "Fields": _INCLUDE_FIELDS,
+            "Limit": 5000,
         }
         try:
             data = await self._get(
                 f"/Users/{user_id}/Items", credentials, params=params,
             )
         except ProviderError as exc:
-            debug.log("avail %s pass1 jf-error: %s", canonical_id, exc)
+            debug.log("provider-index fetch failed: %s", exc)
             return None
         items = (data or {}).get("Items") or []
-        debug.log("avail %s pass1 returned %d", canonical_id, len(items))
         for it in items:
-            prov_ids = {k.lower(): str(v).lower()
-                        for k, v in (it.get("ProviderIds") or {}).items()}
-            if prov_ids.get(scheme.lower()) == value.lower():
-                debug.log("avail %s pass1 hit: %s",
-                          canonical_id, it.get("Name"))
-                return self._make_item(it)
-
-        # Pass 2: title + year fallback for libraries where local
-        # items aren't tagged with the same external id we asked
-        # for (e.g., metadata refresh hasn't happened, or the library
-        # only carries imdb ids).
-        result = await self._search_by_canonical(
-            scheme, value, credentials, user_id,
-        )
-        debug.log("avail %s pass2 -> %s",
-                  canonical_id,
-                  result.title if result else "no-match")
-        return result
+            prov_ids = it.get("ProviderIds") or {}
+            for k, v in prov_ids.items():
+                if not v:
+                    continue
+                index[(k.lower(), str(v).lower())] = self._make_item(it)
+        debug.log("provider-index built: %d items, %d ids",
+                  len(items), len(index))
+        self._index_cache = {  # type: ignore[attr-defined]
+            "user": creds_key,
+            "at": __import__("time").monotonic(),
+            "index": index,
+        }
+        return index
 
     async def _search_by_canonical(
         self, scheme: str, value: str,
