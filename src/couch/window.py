@@ -59,6 +59,13 @@ class CouchWindow(Adw.ApplicationWindow):
         action.connect("activate", self._show_help_overlay)
         self.add_action(action)
 
+        settings_action = Gio.SimpleAction.new("open-settings", None)
+        settings_action.connect(
+            "activate",
+            lambda *_: self._open_settings(profile=self.profiles.active),
+        )
+        self.add_action(settings_action)
+
         # Top-of-stack: profile picker (or first-run setup).
         GLib.idle_add(self._present_initial)
 

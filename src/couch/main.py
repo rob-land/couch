@@ -44,6 +44,10 @@ class CouchApplication(Adw.Application):
         self.set_accels_for_action("app.quit", ["<Control>q"])
         self.set_accels_for_action("win.show-help-overlay",
                                    ["<Control>question", "F1", "question"])
+        # Ctrl+, opens Settings (matches macOS preferences convention).
+        # The action is wired on the window via Gio.SimpleAction.
+        self.set_accels_for_action("win.open-settings",
+                                   ["<Control>comma"])
 
         self._kiosk = False
 

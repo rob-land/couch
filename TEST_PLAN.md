@@ -432,6 +432,58 @@ care about.
       "Connect Trakt (optional)" button after a profile exists.
       Successful connect updates the label to "Trakt connected ✓".
 
+## Seventh auto-pilot pass
+
+### Library availability index
+
+- [ ] Log line `provider-index built: NNN ids` appears once per
+      session. Subsequent availability checks are instant.
+- [ ] Items in the user's library show "✓ In library" on
+      Trending / Suggested / Trakt Watchlist / TMDB-search tiles.
+- [ ] Force a re-scan via Settings → Privacy → Refresh source index.
+
+### Trakt history rail
+
+- [ ] "Recently Watched on Trakt" rail surfaces items scrobbled
+      across devices, posters fetched from TMDB, deduped to one
+      tile per show.
+
+### Playback OSD
+
+- [ ] New "1×" pill opens a popover with 0.5/0.75/1/1.25/1.5/2×
+      presets. Selected preset shows a bullet; speed persists
+      across launches.
+
+### Source feedback
+
+- [ ] When a configured source returns errors, a banner appears
+      on home: "Couldn't reach <name>" with a Retry button. Banner
+      goes away on next successful query.
+
+### Discovery activation
+
+- [ ] Tapping a Trending / Suggested / search-augmented TMDB tile
+      that's also in your library opens the LOCAL detail page
+      (Play button works directly). If no source has it, the
+      TMDB-only detail page opens.
+
+### Settings
+
+- [ ] Settings → Appearance → "Show Apps row on home" hides the
+      placeholder commercial-streaming row.
+- [ ] Settings → Home rails: 7 toggles for the discovery rails;
+      switching any off hides it on next home render.
+- [ ] Ctrl+, opens Settings.
+
+### Profile picker
+
+- [ ] Pressing 1-9 selects the corresponding profile by index.
+
+### Search augmentation
+
+- [ ] When local sources return <12 hits, TMDB results are
+      appended below them with availability indicators on each.
+
 
 
 - Diagonal-tear / shutter scanline artifact during playback on
