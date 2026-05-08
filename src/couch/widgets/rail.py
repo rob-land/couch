@@ -60,24 +60,9 @@ class CouchRail(Gtk.Box):
         self._row.set_margin_end(24)
         scroller.set_child(self._row)
 
-        # When a tile inside this rail receives focus, ask the parent
-        # vertical ScrolledWindow to bring the rail's title into view
-        # along with the tile. Default GTK focus-into-view scrolls only
-        # the focused widget, so the rail header would otherwise scroll
-        # off the top.
-        #
-        # We defer via GLib.idle_add so we run *after* GTK's own
-        # focus-into-view scroll (which fires synchronously on focus
-        # change). Otherwise GTK overwrites our positioning.
-        from gi.repository import GLib as _GLib
-        focus_ctrl = Gtk.EventControllerFocus()
-        focus_ctrl.connect(
-            "enter",
-            lambda *_: _GLib.idle_add(
-                lambda: (self._scroll_into_view(), False)[1],
-            ),
-        )
-        self.add_controller(focus_ctrl)
+        # Tile-level focus tracking handles "scroll the rail into view"
+        # — see CouchTile. Doing it at the rail level fired spuriously
+        # as focus traversal walked through neighbouring rails.
 
         for _ in range(skeleton_count):
             self._row.append(CouchSkeletonTile(orientation=orientation))
@@ -134,38 +119,38 @@ class CouchRail(Gtk.Box):
     def _on_tile_activated(self, _tile, item: MediaItem) -> None:
         self.emit("item-activated", item)
 
-    def _scroll_into_view(self) -> None:
-        """Adjust the nearest vertical Gtk.ScrolledWindow ancestor so
-        this rail's title sits at or below the viewport top.
+    def scroll_into_view(self) -> None:
+        """Ensure this rail (title + tile row) is visible inside its
+        nearest vertical ScrolledWindow ancestor. No-op when the
+        rail is already fully in view.
 
-        Default GTK focus-into-view brings only the focused widget
-        visible; we want the *rail* visible so the user sees what
-        section they're in.
+        Used by CouchTile on focus to keep the rail header visible
+        with the focused tile.
         """
         sw = self.get_parent()
-        while sw is not None and not isinstance(sw, Gtk.ScrolledWindow):
+        # Skip the rail's OWN horizontal ScrolledWindow; want the
+        # outer vertical one.
+        while sw is not None and not (
+            isinstance(sw, Gtk.ScrolledWindow)
+            and sw.get_vscrollbar_policy() != Gtk.PolicyType.NEVER
+        ):
             sw = sw.get_parent()
         if sw is None:
             return
         adj = sw.get_vadjustment()
         if adj is None:
             return
-
-        # compute_bounds returns this widget's bounds in the parent
-        # ScrolledWindow's coordinate space (the inner viewport).
         ok, bounds = self.compute_bounds(sw.get_child() or sw)
         if not ok:
             return
-        rail_top = bounds.get_y()
-        page = adj.get_page_size()
-
-        # Always pin the rail's top to (or just below) the viewport
-        # top. This keeps the title visible whether navigation goes up
-        # or down. The default GTK scroll-to-focus brings the focused
-        # tile into view but ignores the title above it.
-        target = max(0.0, rail_top - 8)
-        upper = max(0.0, adj.get_upper() - page)
-        adj.set_value(min(target, upper))
+        # clamp_page scrolls just enough to put [lower, upper] in the
+        # viewport. No-op when the range is already visible — so a
+        # focused tile in an already-visible rail won't redundantly
+        # snap the page.
+        adj.clamp_page(
+            bounds.get_y(),
+            bounds.get_y() + bounds.get_height(),
+        )
 
     def _on_error(self, exc: BaseException) -> None:
         debug.exception("rail loader failed", exc)

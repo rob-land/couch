@@ -6,7 +6,7 @@ so the parent page can navigate to a detail page or start playback.
 
 from __future__ import annotations
 
-from gi.repository import GObject, Gtk
+from gi.repository import GLib, GObject, Gtk
 
 from ..models import ContentType, MediaItem
 from . import image_loader
@@ -129,6 +129,31 @@ class CouchTile(Gtk.Button):
             item.backdrop_url or item.poster_url
         )
         image_loader.fetch(url, self._on_image)
+
+        # When this tile gains focus, ask the rail it's part of to
+        # scroll into view (clamp_page = no-op if already visible).
+        # Defer with idle_add so we run AFTER GTK's own
+        # focus-into-view scroll on the rail's horizontal scroller.
+        focus_ctrl = Gtk.EventControllerFocus()
+        focus_ctrl.connect(
+            "enter",
+            lambda *_: GLib.idle_add(self._kick_rail_scroll),
+        )
+        self.add_controller(focus_ctrl)
+
+    def _kick_rail_scroll(self) -> bool:
+        # Walk up to find a CouchRail ancestor. Imported lazily to
+        # avoid a circular import at module load time.
+        from .rail import CouchRail
+        parent = self.get_parent()
+        while parent is not None and not isinstance(parent, CouchRail):
+            parent = parent.get_parent()
+        if parent is not None:
+            try:
+                parent.scroll_into_view()
+            except Exception:
+                pass
+        return False
 
     _PROVIDER_LOGOS = {
         "jellyfin": "/land/rob/Couch/providers/jellyfin.svg",
