@@ -8,7 +8,7 @@ import os
 from gi.repository import Adw, Gdk, Gio, Gtk
 
 from . import APP_ID, APP_NAME, VERSION, paths
-from .async_loop import start as start_async_loop, stop as stop_async_loop
+from .async_loop import AsyncRunner
 from .logging_setup import configure_logging
 from .window import CouchWindow
 
@@ -49,10 +49,15 @@ class CouchApplication(Adw.Application):
                                    ["<Control>comma"])
 
         self._kiosk = False
+        self.runner: AsyncRunner | None = None
 
     # ------------------------------------------------------------------
     # lifecycle
     # ------------------------------------------------------------------
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        self.runner = AsyncRunner(name="couch-async")
 
     def do_command_line(self, command_line):
         opts = command_line.get_options_dict().end().unpack()
@@ -67,7 +72,6 @@ class CouchApplication(Adw.Application):
     def do_activate(self):
         self._load_css()
         self._apply_color_scheme()
-        start_async_loop()
         win = self.props.active_window
         if win is None:
             win = CouchWindow(application=self)
@@ -90,7 +94,9 @@ class CouchApplication(Adw.Application):
             sm.set_color_scheme(Adw.ColorScheme.PREFER_DARK)
 
     def do_shutdown(self):
-        stop_async_loop()
+        if self.runner is not None:
+            self.runner.stop()
+            self.runner = None
         Adw.Application.do_shutdown(self)
 
     # ------------------------------------------------------------------
