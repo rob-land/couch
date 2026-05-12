@@ -14,9 +14,13 @@ from typing import Callable
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from .. import async_loop, debug
+from .. import async_loop
 from ..models import AuthStatus
 from ..providers.jellyfin import JellyfinProvider
+
+import logging
+
+log = logging.getLogger(__name__)
 
 
 _POLL_SECONDS = 2
@@ -193,7 +197,7 @@ class QuickConnectView(Gtk.Box):
     def _on_initiate_failed(self, exc: BaseException) -> None:
         if self._stopped:
             return
-        debug.exception("quick connect initiate threw", exc)
+        log.exception("quick connect initiate threw")
         self._show_error(
             f"Couldn't reach the server: {exc}",
             show_retry=True, show_password=True,
@@ -254,7 +258,7 @@ class QuickConnectView(Gtk.Box):
     def _on_poll_error(self, exc: BaseException) -> None:
         if self._stopped:
             return
-        debug.exception("quick connect poll error", exc)
+        log.exception("quick connect poll error")
         # Transient errors: just keep polling. The user can cancel any
         # time. Multiple failures in a row would be worth surfacing,
         # but for now silence is right.

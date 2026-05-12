@@ -11,12 +11,17 @@ import sys
 
 from gi.repository import Adw, Gdk, Gio, Gtk
 
-from . import APP_ID, APP_NAME, VERSION, debug, paths
+from . import APP_ID, APP_NAME, VERSION, paths
 from .async_loop import start as start_async_loop, stop as stop_async_loop
+from .logging_setup import configure_logging
 from .window import CouchWindow
 
+import logging
 
-_CSS_RESOURCE = "/land/rob/Couch/css/style.css"
+log = logging.getLogger(__name__)
+
+
+_CSS_RESOURCE = "/land/rob/couch/css/style.css"
 
 
 class CouchApplication(Adw.Application):
@@ -57,12 +62,11 @@ class CouchApplication(Adw.Application):
 
     def do_command_line(self, command_line):
         opts = command_line.get_options_dict().end().unpack()
-        if opts.get("debug") or os.environ.get("COUCH_DEBUG"):
-            debug.enable()
+        configure_logging()
         if opts.get("kiosk") or os.environ.get("COUCH_KIOSK"):
             self._kiosk = True
-        debug.log("data dir: %s", paths.data_dir())
-        debug.log("cache dir: %s", paths.cache_dir())
+        log.debug("data dir: %s", paths.data_dir())
+        log.debug("cache dir: %s", paths.cache_dir())
         self.activate()
         return 0
 
@@ -104,7 +108,7 @@ class CouchApplication(Adw.Application):
         try:
             provider.load_from_resource(_CSS_RESOURCE)
         except Exception as exc:
-            debug.exception("css load failed", exc)
+            log.exception("css load failed")
             return
         display = Gdk.Display.get_default()
         if display is not None:

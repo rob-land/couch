@@ -11,11 +11,15 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Awaitable, Callable, Iterable
 
-from . import debug
+
 from .models import Capability, ContentType, MediaItem
 from .profile import Profile, ProfileManager
 from .providers import MediaProvider, ProviderError
 from .source_manager import SourceManager
+
+import logging
+
+log = logging.getLogger(__name__)
 
 
 PartialCallback = Callable[[str, list[MediaItem]], None]
@@ -112,11 +116,11 @@ class ContentAggregator:
                 self.source_errors.pop(sid, None)
                 return result
             except ProviderError as exc:
-                debug.exception(f"{sid} query failed", exc)
+                log.exception(f"{sid} query failed")
                 self.source_errors[sid] = str(exc) or type(exc).__name__
                 return []
             except Exception as exc:  # pragma: no cover
-                debug.exception(f"{sid} query crashed", exc)
+                log.exception(f"{sid} query crashed")
                 self.source_errors[sid] = str(exc) or type(exc).__name__
                 return []
 

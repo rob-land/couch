@@ -1,6 +1,6 @@
 desktop_file = i18n.merge_file(
-  input:  'land.rob.Couch.desktop.in',
-  output: 'land.rob.Couch.desktop',
+  input:  'land.rob.couch.desktop.in',
+  output: 'land.rob.couch.desktop',
   type:   'desktop',
   po_dir: '../po',
   install: true,
@@ -13,8 +13,8 @@ if desktop_utils.found()
 endif
 
 appstream_file = i18n.merge_file(
-  input:  'land.rob.Couch.metainfo.xml.in',
-  output: 'land.rob.Couch.metainfo.xml',
+  input:  'land.rob.couch.metainfo.xml.in',
+  output: 'land.rob.couch.metainfo.xml',
   po_dir: '../po',
   install: true,
   install_dir: datadir / 'metainfo',
@@ -30,16 +30,16 @@ if appstream_util.found()
 endif
 
 install_data(
-  'land.rob.Couch.gschema.xml',
+  'land.rob.couch.gschema.xml',
   install_dir: datadir / 'glib-2.0' / 'schemas',
 )
 
 install_data(
-  'icons/hicolor/scalable/apps/land.rob.Couch.svg',
+  'icons/hicolor/scalable/apps/land.rob.couch.svg',
   install_dir: datadir / 'icons' / 'hicolor' / 'scalable' / 'apps',
 )
 install_data(
-  'icons/hicolor/symbolic/apps/land.rob.Couch-symbolic.svg',
+  'icons/hicolor/symbolic/apps/land.rob.couch-symbolic.svg',
   install_dir: datadir / 'icons' / 'hicolor' / 'symbolic' / 'apps',
 )
 

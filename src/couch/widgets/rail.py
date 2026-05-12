@@ -11,9 +11,13 @@ from typing import Awaitable, Callable
 
 from gi.repository import GObject, Gtk
 
-from .. import async_loop, debug
+from .. import async_loop
 from ..models import MediaItem
 from .tile import CouchSkeletonTile, CouchTile
+
+import logging
+
+log = logging.getLogger(__name__)
 
 
 class CouchRail(Gtk.Box):
@@ -136,7 +140,7 @@ class CouchRail(Gtk.Box):
         ):
             sw = sw.get_parent()
         if sw is None:
-            debug.log("rail-scroll: no outer scroller found")
+            log.debug("rail-scroll: no outer scroller found")
             return
         adj = sw.get_vadjustment()
         if adj is None:
@@ -145,13 +149,13 @@ class CouchRail(Gtk.Box):
                       if hasattr(self, "_title_label") else "?")
         ok, bounds = self.compute_bounds(sw.get_child() or sw)
         if not ok:
-            debug.log("rail-scroll %r: compute_bounds failed", title_text)
+            log.debug("rail-scroll %r: compute_bounds failed", title_text)
             return
         # clamp_page scrolls just enough to put [lower, upper] in the
         # viewport. No-op when the range is already visible — so a
         # focused tile in an already-visible rail won't redundantly
         # snap the page.
-        debug.log(
+        log.debug(
             "rail-scroll %r: y=%.0f h=%.0f adj=%.0f page=%.0f upper=%.0f",
             title_text, bounds.get_y(), bounds.get_height(),
             adj.get_value(), adj.get_page_size(), adj.get_upper(),
@@ -162,11 +166,11 @@ class CouchRail(Gtk.Box):
             max(0.0, bounds.get_y() - 8),
             bounds.get_y() + bounds.get_height(),
         )
-        debug.log("rail-scroll %r: after adj=%.0f",
+        log.debug("rail-scroll %r: after adj=%.0f",
                   title_text, adj.get_value())
 
     def _on_error(self, exc: BaseException) -> None:
-        debug.exception("rail loader failed", exc)
+        log.exception("rail loader failed")
         self._clear_row()
         # Don't hide silently — surface the failure so the user knows
         # the rail isn't just empty. A retry tap re-fires the loader.

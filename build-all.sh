@@ -95,9 +95,9 @@ for arch in "${ARCHES[@]}"; do
     echo
     echo "==== Building Couch for ${arch} ===="
     flatpak-builder --arch="$arch" --repo=repo --force-clean \
-        "$builddir" build-aux/flatpak/land.rob.Couch.json
+        "$builddir" build-aux/flatpak/land.rob.couch.json
     echo "==== Bundling ${bundle} ===="
-    flatpak build-bundle --arch="$arch" repo "$bundle" land.rob.Couch
+    flatpak build-bundle --arch="$arch" repo "$bundle" land.rob.couch
     ls -lh "$bundle"
 done
 

@@ -12,7 +12,9 @@ from typing import Callable
 
 from gi.repository import GLib
 
-from . import debug
+import logging
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -40,7 +42,7 @@ class JellyfinDiscovery:
         try:
             from zeroconf import Zeroconf, ServiceBrowser
         except ImportError as exc:
-            debug.exception("zeroconf unavailable", exc)
+            log.exception("zeroconf unavailable")
             return
         try:
             self._zc = Zeroconf()
@@ -48,7 +50,7 @@ class JellyfinDiscovery:
                 self._zc, self.SERVICE, handlers=[self._on_state_change],
             )
         except Exception as exc:
-            debug.exception("zeroconf start failed", exc)
+            log.exception("zeroconf start failed")
             self.stop()
 
     def stop(self) -> None:
@@ -58,7 +60,7 @@ class JellyfinDiscovery:
             if self._zc is not None:
                 self._zc.close()
         except Exception as exc:
-            debug.exception("zeroconf stop failed", exc)
+            log.exception("zeroconf stop failed")
         self._browser = None
         self._zc = None
         self._seen.clear()

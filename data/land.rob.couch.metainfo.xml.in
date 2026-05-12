@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>land.rob.Couch</id>
+  <id>land.rob.couch</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Couch</name>
@@ -8,7 +8,7 @@
   <description>
     <p>TODO: write a real description before shipping.</p>
   </description>
-  <launchable type="desktop-id">land.rob.Couch.desktop</launchable>
+  <launchable type="desktop-id">land.rob.couch.desktop</launchable>
   <developer_name>Rob</developer_name>
   <url type="homepage">https://codeberg.org/robland/Couch</url>
   <url type="bugtracker">https://codeberg.org/robland/Couch/issues</url>

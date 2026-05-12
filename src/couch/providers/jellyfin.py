@@ -26,7 +26,7 @@ from typing import Any
 
 import httpx
 
-from .. import debug
+
 from ..models import (
     AuthStatus,
     Capability,
@@ -41,6 +41,10 @@ from .base import (
     ProviderError,
     ProviderUnreachableError,
 )
+
+import logging
+
+log = logging.getLogger(__name__)
 
 # Mapping Jellyfin's `Type` field to our enum.
 _TYPE_MAP = {
@@ -307,7 +311,7 @@ class JellyfinProvider(MediaProvider):
                 "/QuickConnect/Initiate", credentials=None,
             )
         except ProviderError as exc:
-            debug.exception("quick connect initiate failed", exc)
+            log.exception("quick connect initiate failed")
             return None
         if not data or not data.get("Secret") or not data.get("Code"):
             return None
@@ -667,7 +671,7 @@ class JellyfinProvider(MediaProvider):
                     f"/Users/{user_id}/Items", credentials, params=params,
                 )
             except ProviderError as exc:
-                debug.log("provider-index fetch failed: %s", exc)
+                log.debug("provider-index fetch failed: %s", exc)
                 return None
             page = (data or {}).get("Items") or []
             for it in page:
@@ -681,7 +685,7 @@ class JellyfinProvider(MediaProvider):
             offset += page_size
             if offset > 50_000:  # sanity stop
                 break
-        debug.log("provider-index built: %d ids", len(index))
+        log.debug("provider-index built: %d ids", len(index))
         self._index_cache = {  # type: ignore[attr-defined]
             "user": creds_key,
             "at": __import__("time").monotonic(),
@@ -696,7 +700,7 @@ class JellyfinProvider(MediaProvider):
         from . import metadata as _md
         token = _md.tmdb_token()
         if not token:
-            debug.log("avail pass2 %s:%s no tmdb token", scheme, value)
+            log.debug("avail pass2 %s:%s no tmdb token", scheme, value)
             return None
         client = _md.TMDBClient(token)
         try:
@@ -723,14 +727,14 @@ class JellyfinProvider(MediaProvider):
                         except ValueError:
                             year = None
                     if title:
-                        debug.log("avail pass2 %s:%s tmdb resolved: %r (%s)",
+                        log.debug("avail pass2 %s:%s tmdb resolved: %r (%s)",
                                   scheme, value, title, year)
                         break
         finally:
             await client.close()
 
         if not title:
-            debug.log("avail pass2 %s:%s no tmdb title", scheme, value)
+            log.debug("avail pass2 %s:%s no tmdb title", scheme, value)
             return None
         params = {
             "Recursive": "true",
@@ -746,10 +750,10 @@ class JellyfinProvider(MediaProvider):
                 f"/Users/{user_id}/Items", credentials, params=params,
             )
         except ProviderError as exc:
-            debug.log("avail pass2 %s:%s jf-error: %s", scheme, value, exc)
+            log.debug("avail pass2 %s:%s jf-error: %s", scheme, value, exc)
             return None
         items = (data or {}).get("Items") or []
-        debug.log(
+        log.debug(
             "avail pass2 %s:%s search %r year=%s -> %d hits: %s",
             scheme, value, title, year, len(items),
             [(it.get("Name"), it.get("ProductionYear")) for it in items],
@@ -871,7 +875,7 @@ class JellyfinProvider(MediaProvider):
         try:
             await self._post(path, credentials, json=body)
         except ProviderError as exc:
-            debug.exception("jellyfin progress report failed", exc)
+            log.exception("jellyfin progress report failed")
 
     async def set_watched(
         self, item: MediaItem, watched: bool,
@@ -880,7 +884,7 @@ class JellyfinProvider(MediaProvider):
         try:
             user_id = self._user_id(credentials)
         except ProviderError as exc:
-            debug.exception("jellyfin set_watched: no user id", exc)
+            log.exception("jellyfin set_watched: no user id")
             return
         path = f"/Users/{user_id}/PlayedItems/{item.provider_item_id}"
         try:
@@ -889,4 +893,4 @@ class JellyfinProvider(MediaProvider):
             else:
                 await self._delete(path, credentials)
         except ProviderError as exc:
-            debug.exception("jellyfin set_watched failed", exc)
+            log.exception("jellyfin set_watched failed")

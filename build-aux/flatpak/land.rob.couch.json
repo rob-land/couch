@@ -1,5 +1,5 @@
 {
-  "app-id": "land.rob.Couch",
+  "app-id": "land.rob.couch",
   "runtime": "org.gnome.Platform",
   "runtime-version": "50",
   "sdk": "org.gnome.Sdk",

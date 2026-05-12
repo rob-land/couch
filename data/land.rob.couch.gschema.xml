@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
-  <schema id="land.rob.Couch" path="/land/rob/Couch/">
+  <schema id="land.rob.couch" path="/land/rob/couch/">
     <!-- Add real keys here as the app grows. -->
   </schema>
 </schemalist>

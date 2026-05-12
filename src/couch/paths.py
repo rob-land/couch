@@ -1,7 +1,7 @@
 """Filesystem paths Couch uses for persistent state.
 
 Honours XDG when set; falls back to ``~/.local/share`` and ``~/.cache``.
-Inside Flatpak these resolve under ``~/.var/app/land.rob.Couch/`` so
+Inside Flatpak these resolve under ``~/.var/app/land.rob.couch/`` so
 profiles, watch state and cached posters survive upgrades.
 """
 

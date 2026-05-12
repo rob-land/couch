@@ -159,7 +159,7 @@ class CouchTile(Gtk.Button):
         return False
 
     _PROVIDER_LOGOS = {
-        "jellyfin": "/land/rob/Couch/providers/jellyfin.svg",
+        "jellyfin": "/land/rob/couch/providers/jellyfin.svg",
     }
 
     def _build_badge(self) -> Gtk.Widget:

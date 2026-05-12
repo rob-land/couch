@@ -14,10 +14,14 @@ from typing import Callable
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from .. import async_loop, db, debug, input as input_, trakt
+from .. import async_loop, db, input as input_, trakt
 from ..models import ContentType, MediaItem, StreamInfo
 from ..profile import Profile, ProfileManager
 from ..source_manager import SourceManager
+
+import logging
+
+log = logging.getLogger(__name__)
 
 
 def _format_time(seconds: float | None) -> str:
@@ -303,11 +307,11 @@ class PlaybackPage(Adw.NavigationPage):
         if self._stream is not None:
             return  # already started
 
-        debug.log("playback: start for %s (provider=%s)",
+        log.debug("playback: start for %s (provider=%s)",
                   self._item.title, self._item.provider_id)
         cfg = self._sources.config(self._item.provider_id)
         if cfg is None:
-            debug.log("playback: no source config for %s", self._item.provider_id)
+            log.debug("playback: no source config for %s", self._item.provider_id)
             self._show_message("No source for this item.")
             return
         provider = self._sources.provider(self._item.provider_id)
@@ -320,18 +324,18 @@ class PlaybackPage(Adw.NavigationPage):
             _go(),
             on_result=self._on_stream,
             on_error=lambda exc: (
-                debug.exception("playback: get_stream_url failed", exc),
+                log.exception("playback: get_stream_url failed"),
                 self._show_message(f"Couldn't start playback: {exc}"),
             ),
         )
 
     def _on_stream(self, stream: StreamInfo) -> None:
-        debug.log("playback: got stream url=%s start_offset=%s",
+        log.debug("playback: got stream url=%s start_offset=%s",
                   stream.url, stream.start_offset)
         self._stream = stream
         if not self._init_mpv():
             return
-        debug.log("playback: mpv ready, calling play()")
+        log.debug("playback: mpv ready, calling play()")
         # Set the resume offset BEFORE play() — mpv consumes `start`
         # as part of the file load, which is more reliable than a
         # post-play seek that races duration probing.
@@ -339,7 +343,7 @@ class PlaybackPage(Adw.NavigationPage):
             try:
                 self._mpv["start"] = f"{stream.start_offset:.3f}"
             except Exception as exc:
-                debug.exception("set mpv start failed", exc)
+                log.exception("set mpv start failed")
         try:
             self._mpv.play(stream.url)
             # Make sure we're not paused (defensive — focus handler
@@ -349,7 +353,7 @@ class PlaybackPage(Adw.NavigationPage):
             except Exception:
                 pass
         except Exception as exc:
-            debug.exception("mpv play failed", exc)
+            log.exception("mpv play failed")
             self._show_message(f"Playback error: {exc}")
             return
         # Fallback: hide the loading overlay after 5s even if mpv
@@ -372,7 +376,7 @@ class PlaybackPage(Adw.NavigationPage):
         except (ImportError, OSError) as exc:
             # python-mpv loads libmpv at import time via ctypes, so a
             # missing system library raises OSError, not ImportError.
-            debug.exception("python-mpv not available", exc)
+            log.exception("python-mpv not available")
             self._show_message(
                 "Video backend isn't ready.\n\n"
                 f"{exc}\n\n"
@@ -408,7 +412,7 @@ class PlaybackPage(Adw.NavigationPage):
         if slang:
             opts["slang"] = slang
 
-        debug.log("playback: initializing mpv with opts=%r", opts)
+        log.debug("playback: initializing mpv with opts=%r", opts)
         try:
             self._mpv = mpv.MPV(
                 log_handler=self._on_mpv_log,
@@ -416,10 +420,10 @@ class PlaybackPage(Adw.NavigationPage):
                 **opts,
             )
         except Exception as exc:
-            debug.exception("mpv init failed", exc)
+            log.exception("mpv init failed")
             self._show_message(f"Couldn't start mpv: {exc}")
             return False
-        debug.log("playback: mpv constructed")
+        log.debug("playback: mpv constructed")
 
         # mpv signals a load failure via the 'end-file' event with
         # reason='error'; surface that as an in-app message instead
@@ -435,7 +439,7 @@ class PlaybackPage(Adw.NavigationPage):
                            else getattr(data, "file_error", "")) or ""
                     GLib.idle_add(self._on_load_failed, str(err))
         except Exception as exc:
-            debug.exception("mpv end-file handler failed", exc)
+            log.exception("mpv end-file handler failed")
 
         # Restore persisted volume + sub scale.
         saved_vol = db.get_setting("playback.volume")
@@ -443,26 +447,26 @@ class PlaybackPage(Adw.NavigationPage):
             try:
                 self._mpv.volume = float(saved_vol)
             except Exception as exc:
-                debug.exception("restore volume failed", exc)
+                log.exception("restore volume failed")
         saved_sub = db.get_setting("playback.sub_scale")
         if saved_sub:
             try:
                 self._mpv["sub-scale"] = float(saved_sub)
             except Exception as exc:
-                debug.exception("restore sub scale failed", exc)
+                log.exception("restore sub scale failed")
         saved_delay = db.get_setting("playback.sub_delay")
         if saved_delay:
             try:
                 self._mpv["sub-delay"] = float(saved_delay)
             except Exception as exc:
-                debug.exception("restore sub delay failed", exc)
+                log.exception("restore sub delay failed")
         saved_speed = db.get_setting("playback.speed")
         if saved_speed:
             try:
                 self._mpv.speed = float(saved_speed)
                 self._speed_btn.set_label(f"{float(saved_speed):g}×")
             except Exception as exc:
-                debug.exception("restore speed failed", exc)
+                log.exception("restore speed failed")
 
         self._mpv.observe_property("time-pos", self._on_time_pos)
         self._mpv.observe_property("duration", self._on_duration)
@@ -529,7 +533,7 @@ class PlaybackPage(Adw.NavigationPage):
             try:
                 self._mpv.seek(self._skip_intro_target, "absolute")
             except Exception as exc:
-                debug.exception("skip-intro seek failed", exc)
+                log.exception("skip-intro seek failed")
             self._skip_intro_btn.set_visible(False)
             return
         # Up-Next path: trigger the same flow as natural EOF.
@@ -547,7 +551,7 @@ class PlaybackPage(Adw.NavigationPage):
             try:
                 self._mpv.seek(self._stream.start_offset, "absolute")
             except Exception as exc:
-                debug.exception("seek to resume failed", exc)
+                log.exception("seek to resume failed")
         if self._mpv is not None:
             self._mpv.unobserve_property("duration", self._on_duration_first)
 
@@ -559,7 +563,7 @@ class PlaybackPage(Adw.NavigationPage):
             GLib.idle_add(self._handle_eof)
 
     def _on_mpv_log(self, level, prefix, text) -> None:
-        debug.log("mpv[%s/%s]: %s", level, prefix, text.rstrip())
+        log.debug("mpv[%s/%s]: %s", level, prefix, text.rstrip())
         # Codec / decoder failures don't always come back as
         # end-file=error; catch the fatal cplayer message that
         # signals "no decoders, giving up" and surface it.
@@ -693,7 +697,7 @@ class PlaybackPage(Adw.NavigationPage):
             try:
                 self._mpv.terminate()
             except Exception as exc:
-                debug.exception("autoplay teardown failed", exc)
+                log.exception("autoplay teardown failed")
             self._mpv = None
         self.emit("play-next", next_item)
 
@@ -750,7 +754,7 @@ class PlaybackPage(Adw.NavigationPage):
                     self._mpv.pause = False
                 self._auto_paused = False
         except Exception as exc:
-            debug.exception("focus pause toggle failed", exc)
+            log.exception("focus pause toggle failed")
 
     def _toggle_pause(self) -> None:
         if self._mpv is None:
@@ -759,7 +763,7 @@ class PlaybackPage(Adw.NavigationPage):
             self._mpv.pause = not self._mpv.pause
             now_paused = bool(self._mpv.pause)
         except Exception as exc:
-            debug.exception("toggle pause failed", exc)
+            log.exception("toggle pause failed")
             now_paused = False
         # User-initiated pause; clear the auto flag so a focus change
         # doesn't unpause behind their back.
@@ -783,7 +787,7 @@ class PlaybackPage(Adw.NavigationPage):
         try:
             self._mpv.seek(delta, "relative")
         except Exception as exc:
-            debug.exception("seek failed", exc)
+            log.exception("seek failed")
         self._show_osd()
 
     def _on_scrub(self, _scale, _scroll, value) -> bool:
@@ -798,7 +802,7 @@ class PlaybackPage(Adw.NavigationPage):
                 try:
                     self._mpv.seek(self._position, "absolute")
                 except Exception as exc:
-                    debug.exception("scrub commit failed", exc)
+                    log.exception("scrub commit failed")
             self._scrubbing = False
             return False
 
@@ -832,7 +836,7 @@ class PlaybackPage(Adw.NavigationPage):
             try:
                 self._mpv.terminate()
             except Exception as exc:
-                debug.exception("mpv terminate failed", exc)
+                log.exception("mpv terminate failed")
             self._mpv = None
         if self._osd_timer:
             GLib.source_remove(self._osd_timer)
@@ -954,7 +958,7 @@ class PlaybackPage(Adw.NavigationPage):
         try:
             self._mpv.volume = new_vol
         except Exception as exc:
-            debug.exception("set volume failed", exc)
+            log.exception("set volume failed")
             return
         db.set_setting("playback.volume", str(new_vol))
         self._show_volume(int(new_vol))
@@ -966,7 +970,7 @@ class PlaybackPage(Adw.NavigationPage):
             self._mpv.mute = not self._mpv.mute
             self._show_volume(0 if self._mpv.mute else int(self._mpv.volume or 100))
         except Exception as exc:
-            debug.exception("toggle mute failed", exc)
+            log.exception("toggle mute failed")
 
     def _show_volume(self, value: int) -> None:
         self._volume_label.set_label(f"Volume: {value}%")
@@ -1053,7 +1057,7 @@ class PlaybackPage(Adw.NavigationPage):
         try:
             self._mpv["sub-delay"] = value
         except Exception as exc:
-            debug.exception("set sub-delay failed", exc)
+            log.exception("set sub-delay failed")
             return
         db.set_setting("playback.sub_delay", str(value))
 
@@ -1064,7 +1068,7 @@ class PlaybackPage(Adw.NavigationPage):
         try:
             self._mpv["sub-scale"] = value
         except Exception as exc:
-            debug.exception("set sub-scale failed", exc)
+            log.exception("set sub-scale failed")
             return
         db.set_setting("playback.sub_scale", str(value))
 
@@ -1080,7 +1084,7 @@ class PlaybackPage(Adw.NavigationPage):
         try:
             tracks = list(self._mpv.track_list or [])
         except Exception as exc:
-            debug.exception("read track-list failed", exc)
+            log.exception("read track-list failed")
             tracks = []
         if kind == "sub":
             self._append_track_row(listbox, "Off", -1, kind, selected=False)
@@ -1119,7 +1123,7 @@ class PlaybackPage(Adw.NavigationPage):
         try:
             tracks = list(self._mpv.track_list or [])
         except Exception as exc:
-            debug.exception("read track-list failed", exc)
+            log.exception("read track-list failed")
             tracks = []
 
         # "Off" row for subtitles.
@@ -1191,7 +1195,7 @@ class PlaybackPage(Adw.NavigationPage):
         try:
             self._mpv.speed = value
         except Exception as exc:
-            debug.exception("set speed failed", exc)
+            log.exception("set speed failed")
             return
         db.set_setting("playback.speed", str(value))
         self._speed_btn.set_label(f"{value:g}×")
@@ -1279,7 +1283,7 @@ class PlaybackPage(Adw.NavigationPage):
             else:
                 self._mpv[prop] = str(track_id)
         except Exception as exc:
-            debug.exception("set track failed", exc)
+            log.exception("set track failed")
         # Close popover.
         popover = self._audio_popover if kind == "audio" else self._subs_popover
         popover.popdown()

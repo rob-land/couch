@@ -14,7 +14,11 @@ from typing import Callable
 
 from gi.repository import GdkPixbuf, Gio, GLib
 
-from .. import async_loop, debug, paths
+from .. import async_loop, paths
+
+import logging
+
+log = logging.getLogger(__name__)
 
 # In-memory record of in-flight requests so we don't fetch the same
 # URL multiple times concurrently.
@@ -30,7 +34,7 @@ def _load_from_disk(path: Path) -> GdkPixbuf.Pixbuf | None:
     try:
         return GdkPixbuf.Pixbuf.new_from_file(str(path))
     except GLib.Error as exc:
-        debug.exception(f"failed to decode {path}", exc)
+        log.exception(f"failed to decode {path}")
         try:
             path.unlink(missing_ok=True)
         except OSError:
@@ -50,7 +54,7 @@ async def _download(url: str) -> bytes | None:
             r.raise_for_status()
             return r.content
     except Exception as exc:  # pragma: no cover
-        debug.exception(f"poster download failed {url}", exc)
+        log.exception(f"poster download failed {url}")
         return None
 
 
@@ -84,7 +88,7 @@ def fetch(url: str | None,
         try:
             cache.write_bytes(data)
         except OSError as exc:
-            debug.exception(f"failed to write {cache}", exc)
+            log.exception(f"failed to write {cache}")
         pb = _load_from_disk(cache)
         for cb in cbs:
             cb(pb)

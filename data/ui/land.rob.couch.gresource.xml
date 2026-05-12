@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
-  <gresource prefix="/land/rob/Couch">
+  <gresource prefix="/land/rob/couch">
     <file preprocess="xml-stripblanks" alias="ui/window.ui">window.ui</file>
     <file preprocess="xml-stripblanks" alias="ui/help-overlay.ui">help-overlay.ui</file>
     <file alias="css/style.css">style.css</file>

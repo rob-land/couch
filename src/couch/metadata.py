@@ -17,7 +17,11 @@ from typing import Any
 
 import httpx
 
-from . import db, debug
+from . import db
+
+import logging
+
+log = logging.getLogger(__name__)
 
 try:
     from . import const as _const
@@ -105,7 +109,7 @@ class TMDBClient:
             )
             r.raise_for_status()
         except httpx.HTTPError as exc:
-            debug.exception("tmdb find_by_imdb failed", exc)
+            log.exception("tmdb find_by_imdb failed")
             return None
         data = r.json() or {}
         for key in ("movie_results", "tv_results"):
@@ -150,7 +154,7 @@ class TMDBClient:
             r = await self._http().get(path, params=params)
             r.raise_for_status()
         except httpx.HTTPError as exc:
-            debug.exception(f"tmdb GET {path} failed", exc)
+            log.exception(f"tmdb GET {path} failed")
             return None
         return r.json()
 

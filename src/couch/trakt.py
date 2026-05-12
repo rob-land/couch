@@ -21,7 +21,11 @@ from typing import Any
 
 import httpx
 
-from . import db, debug, metadata
+from . import db, metadata
+
+import logging
+
+log = logging.getLogger(__name__)
 
 
 _API = "https://api.trakt.tv"
@@ -98,7 +102,7 @@ async def poll_for_token(device_code: str,
             try:
                 r = await c.post("/oauth/device/token", json=body)
             except httpx.HTTPError as exc:
-                debug.exception("trakt poll http error", exc)
+                log.exception("trakt poll http error")
                 continue
             if r.status_code == 200:
                 return r.json()
@@ -214,10 +218,10 @@ async def _scrobble(profile_id: str, action: str, item,
         try:
             r = await c.post(f"/scrobble/{action}", json=body)
             if r.status_code >= 400:
-                debug.log("trakt scrobble %s -> %s: %s",
+                log.debug("trakt scrobble %s -> %s: %s",
                           action, r.status_code, r.text[:200])
         except httpx.HTTPError as exc:
-            debug.exception(f"trakt scrobble {action} failed", exc)
+            log.exception(f"trakt scrobble {action} failed")
 
 
 async def scrobble_start(profile_id: str, item,
@@ -282,7 +286,7 @@ async def user_watchlist(profile_id: str,
                         "overview": inner.get("overview") or "",
                     })
             except httpx.HTTPError as exc:
-                debug.exception(f"trakt {path} failed", exc)
+                log.exception(f"trakt {path} failed")
     return out[:limit]
 
 
@@ -313,7 +317,7 @@ async def user_history(profile_id: str,
             if r.status_code != 200:
                 return []
         except httpx.HTTPError as exc:
-            debug.exception("trakt /sync/history failed", exc)
+            log.exception("trakt /sync/history failed")
             return []
         for entry in r.json() or []:
             kind = "movie" if entry.get("type") == "movie" else (
@@ -370,5 +374,5 @@ async def recommendations(profile_id: str,
                     hit["kind"] = kind
                     out.append(hit)
             except httpx.HTTPError as exc:
-                debug.exception(f"trakt {path} failed", exc)
+                log.exception(f"trakt {path} failed")
     return out[:limit]

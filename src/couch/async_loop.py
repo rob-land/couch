@@ -13,7 +13,10 @@ from typing import Any, Awaitable, Callable, TypeVar
 
 from gi.repository import GLib
 
-from . import debug
+import logging
+
+log = logging.getLogger(__name__)
+
 
 T = TypeVar("T")
 
@@ -72,7 +75,7 @@ def run_async(
         try:
             value = fut.result()
         except BaseException as exc:
-            debug.exception("async task failed", exc)
+            log.exception("async task failed")
             if on_error is not None:
                 GLib.idle_add(_invoke_one, on_error, exc)
             return
@@ -91,7 +94,7 @@ def _invoke_one(callback: Callable[..., Any], arg: Any) -> bool:
     try:
         callback(arg)
     except BaseException as exc:
-        debug.exception("async callback failed", exc)
+        log.exception("async callback failed")
     return False  # don't reschedule
 
 
@@ -104,5 +107,5 @@ def _invoke_zero(callback: Callable[[], Any]) -> bool:
     try:
         callback()
     except BaseException as exc:
-        debug.exception("idle callback failed", exc)
+        log.exception("idle callback failed")
     return False

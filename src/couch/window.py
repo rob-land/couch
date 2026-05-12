@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
-from . import db, debug, input as input_
+from . import db, input as input_
 from .aggregator import ContentAggregator
 from .dialogs.add_source import AddSourceDialog
 from .dialogs.edit_profile import EditProfileDialog
@@ -22,6 +22,10 @@ from .pages.setup import SetupPage
 from .profile import Profile, ProfileManager
 from .source_manager import SourceManager
 from .watchlist import WatchlistStore
+
+import logging
+
+log = logging.getLogger(__name__)
 
 
 class CouchWindow(Adw.ApplicationWindow):
@@ -334,9 +338,9 @@ class CouchWindow(Adw.ApplicationWindow):
     def _show_help_overlay(self, *_):
         try:
             builder = Gtk.Builder.new_from_resource(
-                "/land/rob/Couch/ui/help-overlay.ui")
+                "/land/rob/couch/ui/help-overlay.ui")
             overlay = builder.get_object("help_overlay")
             overlay.set_transient_for(self)
             overlay.present()
         except Exception as exc:
-            debug.exception("help overlay failed", exc)
+            log.exception("help overlay failed")

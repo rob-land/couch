@@ -9,7 +9,7 @@ couch-friendly interface; the architecture supports adding more
 sources (Spotify, YouTube, IPTV, etc.) as plugins, plus per-household
 profiles with kid-mode content filtering.
 
-App ID: `land.rob.Couch`. License: GPL-3.0-or-later.
+App ID: `land.rob.couch`. License: GPL-3.0-or-later.
 
 Written entirely by Claude. PRs welcome.
 
@@ -81,24 +81,24 @@ will surface violations back at the end of each turn.
   templates compiled to `.ui` at build time and bundled via GResource
 - **Build system**: Meson + Ninja
 - **Packaging**: Flatpak (manifest:
-  `build-aux/flatpak/land.rob.Couch.json`), GNOME 50 SDK
+  `build-aux/flatpak/land.rob.couch.json`), GNOME 50 SDK
 
 ## Source layout
 
 ```
 meson.build                     Root build (APP_ID, conf, py_conf, subdirs)
 build-aux/flatpak/
-  land.rob.Couch.json          Flatpak manifest
+  land.rob.couch.json          Flatpak manifest
 build-all.sh                    Multi-arch flatpak driver
 fix-flatpak-deps.py             Tarball -> wheel patcher
 requirements.txt                Python runtime deps
 data/
   meson.build
-  land.rob.Couch.{desktop,metainfo.xml,gschema.xml}*.in
-  icons/hicolor/{scalable,symbolic}/apps/land.rob.Couch*.svg
+  land.rob.couch.{desktop,metainfo.xml,gschema.xml}*.in
+  icons/hicolor/{scalable,symbolic}/apps/land.rob.couch*.svg
   ui/
     meson.build                 blueprint-compiler + gnome.compile_resources
-    land.rob.Couch.gresource.xml
+    land.rob.couch.gresource.xml
     *.blp                       Blueprint UI templates
 po/
   LINGUAS, POTFILES.in, meson.build
@@ -116,8 +116,8 @@ src/couch/
   jamjar, and tonic).
 - UI lives in `data/ui/*.blp`. Don't introduce inline `Gtk.Builder.new_from_string(...)`
   for new templates — author a `.blp`, register it in
-  `data/ui/land.rob.Couch.gresource.xml`, and use
-  `@Gtk.Template(resource_path="/land/rob/Couch/ui/<name>.ui")`.
+  `data/ui/land.rob.couch.gresource.xml`, and use
+  `@Gtk.Template(resource_path="/land/rob/couch/ui/<name>.ui")`.
 - `gi.require_version` is declared once in `src/couch/couch.in`;
   sub-modules just `from gi.repository import …`.
 
