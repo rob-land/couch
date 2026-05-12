@@ -19,6 +19,7 @@ python.install_sources(
   files(
     '__init__.py',
     '__main__.py',
+    'application.py',
     'main.py',
     'window.py',
     'aggregator.py',
