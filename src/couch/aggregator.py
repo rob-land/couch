@@ -397,6 +397,13 @@ class ContentAggregator:
         if not eligible:
             return
 
+        # Credentials don't change between items in one probe; reading
+        # them per-source upfront avoids a 24-tile rail hitting SQLite
+        # 24×N_sources times for the same N_sources rows.
+        creds_by_source = {
+            cfg.id: self._creds(profile, cfg.id) for cfg, _ in eligible
+        }
+
         semaphore = asyncio.Semaphore(4)
 
         async def _check(item: MediaItem) -> None:
@@ -404,7 +411,7 @@ class ContentAggregator:
                 return
             found: list[str] = []
             for cfg, prov in eligible:
-                creds = self._creds(profile, cfg.id)
+                creds = creds_by_source.get(cfg.id)
                 async with semaphore:
                     try:
                         hit = await prov.find_by_canonical_id(
@@ -423,11 +430,8 @@ class ContentAggregator:
         )
 
     def _creds(self, profile: Profile, source_id: str):
-        # ProfileManager → credentials. Inlined to avoid a circular
-        # import at module load time.
-        from .profile import ProfileManager  # noqa: F401
         # Aggregator doesn't hold a ProfileManager reference; fetch
-        # credentials directly via db.
+        # credentials directly via db to avoid a circular import.
         from . import db
         row = db.conn().execute(
             "SELECT credentials_json FROM source_credentials "
