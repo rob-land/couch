@@ -5,9 +5,6 @@ self-hosted alternative to Apple TV, Roku, and Google TV for
 households that already run their own media stack
 (Jellyfin / Plex / *Arr / Subsonic / IPTV).
 
-> ⚠️ **Honest disclosure**: written entirely by Claude. Read code
-> before you deploy it on the TV your family actually watches.
-
 Current focus is the walking skeleton: Jellyfin source, profile
 system with kid-mode, libmpv playback. See [`CLAUDE.md`](CLAUDE.md)
 for the design rationale and architectural decisions.
