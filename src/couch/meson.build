@@ -42,9 +42,23 @@ python.install_sources(
   files(
     'providers/__init__.py',
     'providers/base.py',
-    'providers/jellyfin.py',
   ),
   subdir: meson.project_name() / 'providers',
+)
+
+python.install_sources(
+  files(
+    'providers/jellyfin/__init__.py',
+    'providers/jellyfin/_auth.py',
+    'providers/jellyfin/_helpers.py',
+    'providers/jellyfin/_http.py',
+    'providers/jellyfin/_items.py',
+    'providers/jellyfin/_listings.py',
+    'providers/jellyfin/_matching.py',
+    'providers/jellyfin/_playback.py',
+    'providers/jellyfin/jellyfin.py',
+  ),
+  subdir: meson.project_name() / 'providers' / 'jellyfin',
 )
 
 python.install_sources(
