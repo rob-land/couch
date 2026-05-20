@@ -9,7 +9,6 @@ from gi.repository import Adw, Gdk, Gio, Gtk
 
 from . import APP_ID, APP_NAME, VERSION, paths
 from .async_loop import AsyncRunner
-from .logging_setup import configure_logging
 from .window import CouchWindow
 
 log = logging.getLogger(__name__)
@@ -61,7 +60,6 @@ class CouchApplication(Adw.Application):
 
     def do_command_line(self, command_line):
         opts = command_line.get_options_dict().end().unpack()
-        configure_logging()
         if opts.get("kiosk") or os.environ.get("COUCH_KIOSK"):
             self._kiosk = True
         log.debug("data dir: %s", paths.data_dir())
