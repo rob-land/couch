@@ -65,13 +65,26 @@ python.install_sources(
     'pages/detail.py',
     'pages/home.py',
     'pages/library.py',
-    'pages/playback.py',
     'pages/profile_picker.py',
     'pages/search.py',
     'pages/settings.py',
     'pages/setup.py',
   ),
   subdir: meson.project_name() / 'pages',
+)
+
+python.install_sources(
+  files(
+    'pages/playback/__init__.py',
+    'pages/playback/_autoplay.py',
+    'pages/playback/_controls.py',
+    'pages/playback/_formatting.py',
+    'pages/playback/_mpv.py',
+    'pages/playback/_osd.py',
+    'pages/playback/_pickers.py',
+    'pages/playback/playback.py',
+  ),
+  subdir: meson.project_name() / 'pages' / 'playback',
 )
 
 python.install_sources(
