@@ -10,8 +10,6 @@ we surface an Adw.Banner at the top with a one-click jump into Sign In.
 
 from __future__ import annotations
 
-from typing import Callable
-
 from gi.repository import Adw, GObject, Gtk
 
 from .. import input as input_

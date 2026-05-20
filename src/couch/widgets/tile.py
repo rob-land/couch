@@ -62,7 +62,7 @@ class CouchTile(Gtk.Button):
             avail = item.extras.get("available_in") if item.extras else None
             indicator = Gtk.Label()
             if avail:
-                indicator.set_label(f"✓ In library")
+                indicator.set_label("✓ In library")
                 indicator.add_css_class("couch-tile-availability-yes")
                 indicator.set_tooltip_text(
                     "Available on " + ", ".join(avail))

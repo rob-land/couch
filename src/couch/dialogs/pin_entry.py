@@ -6,8 +6,6 @@ cooldown surfaced via ``ProfileManager.cooldown_remaining``.
 
 from __future__ import annotations
 
-from typing import Callable
-
 from gi.repository import Adw, GLib, GObject, Gtk
 
 from ..profile import Profile, ProfileManager

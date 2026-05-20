@@ -12,14 +12,13 @@ enrichment call is a no-op so the UI degrades gracefully.
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Any
 
 import httpx
 
 from . import db
-
-import logging
 
 log = logging.getLogger(__name__)
 
@@ -162,7 +161,7 @@ class TMDBClient:
 _CACHE_TTL_SECONDS = 24 * 60 * 60
 
 
-def _cache_key(item: "MediaItem") -> str | None:  # noqa: F821
+def _cache_key(item: MediaItem) -> str | None:  # noqa: F821
     if item.canonical_id and item.canonical_id.startswith(("tmdb:", "tvdb:")):
         return item.canonical_id
     imdb = item.extras.get("imdb_id") if item.extras else None
@@ -198,7 +197,7 @@ def _cache_put(key: str, payload: dict[str, Any]) -> None:
         )
 
 
-async def enrich(item: "MediaItem") -> dict[str, Any]:  # noqa: F821
+async def enrich(item: MediaItem) -> dict[str, Any]:  # noqa: F821
     """Fetch supplemental metadata for ``item`` from TMDB.
 
     Returns a dict the caller can merge into ``item.extras``. Quietly
@@ -213,7 +212,6 @@ async def enrich(item: "MediaItem") -> dict[str, Any]:  # noqa: F821
     - ``poster_url``     — fallback poster image URL (when local missing)
     - ``backdrop_url``   — fallback backdrop image URL (ditto)
     """
-    from .models import ContentType
     token = tmdb_token()
     if not token:
         return {}
@@ -257,7 +255,7 @@ async def enrich(item: "MediaItem") -> dict[str, Any]:  # noqa: F821
 
 
 async def _resolve_tmdb_id(client: TMDBClient,
-                           item: "MediaItem"):  # noqa: F821
+                           item: MediaItem):  # noqa: F821
     """Return (kind, id) where kind is 'movie' or 'tv'."""
     from .models import ContentType
     # Fast path: the provider already wrote a tmdb id into canonical_id.

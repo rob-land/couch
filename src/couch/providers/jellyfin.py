@@ -20,12 +20,12 @@ Endpoints used:
 
 from __future__ import annotations
 
+import logging
 import socket
 import uuid
 from typing import Any
 
 import httpx
-
 
 from ..models import (
     AuthStatus,
@@ -41,8 +41,6 @@ from .base import (
     ProviderError,
     ProviderUnreachableError,
 )
-
-import logging
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +93,7 @@ def _emby_auth_header(token: str | None = None) -> str:
     """Build the X-Emby-Authorization header Jellyfin expects."""
     parts = [
         f'MediaBrowser Client="{_client_name()}"',
-        f'Device="Couch"',
+        'Device="Couch"',
         f'DeviceId="{_device_id()}"',
         f'Version="{_client_version()}"',
     ]

@@ -14,11 +14,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+from collections.abc import Awaitable, Callable
 from concurrent.futures import Future
-from typing import Any, Awaitable, Callable, TypeVar
+from typing import Any, TypeVar
 
 from gi.repository import Adw, GLib
-
 
 log = logging.getLogger(__name__)
 

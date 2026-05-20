@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from gi.repository import Adw, GLib, GObject, Gtk
+from gi.repository import Adw, GObject, Gtk
 
 from .. import async_loop, trakt
 from ..models import ContentRating
 from ..profile import Profile, ProfileManager
-
 
 _RATING_CHOICES = [
     ("None — show everything", None),

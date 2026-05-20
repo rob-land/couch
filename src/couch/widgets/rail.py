@@ -7,15 +7,14 @@ until results arrive. Empty rails hide themselves.
 
 from __future__ import annotations
 
-from typing import Awaitable, Callable
+import logging
+from collections.abc import Awaitable, Callable
 
 from gi.repository import GObject, Gtk
 
 from .. import async_loop
 from ..models import MediaItem
 from .tile import CouchSkeletonTile, CouchTile
-
-import logging
 
 log = logging.getLogger(__name__)
 

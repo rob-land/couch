@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from gi.repository import Adw, Gio, GLib, GObject, Gtk
+import logging
 
-from . import db, input as input_
+from gi.repository import Adw, Gio, GLib, Gtk
+
+from . import db
 from .aggregator import ContentAggregator
 from .dialogs.add_source import AddSourceDialog
 from .dialogs.edit_profile import EditProfileDialog
@@ -22,8 +24,6 @@ from .pages.setup import SetupPage
 from .profile import Profile, ProfileManager
 from .source_manager import SourceManager
 from .watchlist import WatchlistStore
-
-import logging
 
 log = logging.getLogger(__name__)
 

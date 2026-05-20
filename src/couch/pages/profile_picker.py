@@ -7,14 +7,12 @@ settings page even when no profile is signed in.
 
 from __future__ import annotations
 
-from typing import Callable
-
 from gi.repository import Adw, Gdk, GObject, Gtk
 
-from .. import db, input as input_  # noqa: A005 — module name shadow is fine
+from .. import db  # noqa: A005 — module name shadow is fine
+from .. import input as input_
 from ..profile import Profile, ProfileManager
 from ..widgets.profile_avatar import CouchProfileAvatar
-
 
 _DIGIT_KEYS = {
     Gdk.KEY_1: 0, Gdk.KEY_KP_1: 0,

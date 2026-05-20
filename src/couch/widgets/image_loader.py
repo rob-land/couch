@@ -7,16 +7,14 @@ thread to keep GdkPixbuf on a single thread.
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
+import logging
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
-from gi.repository import GdkPixbuf, Gio, GLib
+from gi.repository import GdkPixbuf, GLib
 
 from .. import async_loop, paths
-
-import logging
 
 log = logging.getLogger(__name__)
 

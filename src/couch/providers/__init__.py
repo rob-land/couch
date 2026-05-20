@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from .base import (
     MediaProvider,
-    ProviderError,
     ProviderAuthError,
+    ProviderError,
     ProviderUnreachableError,
 )
 from .jellyfin import JellyfinProvider

@@ -7,12 +7,11 @@ is open — so no zeroconf threads run in the background otherwise.
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from gi.repository import GLib
-
-import logging
 
 log = logging.getLogger(__name__)
 
@@ -40,7 +39,7 @@ class JellyfinDiscovery:
 
     def start(self) -> None:
         try:
-            from zeroconf import Zeroconf, ServiceBrowser
+            from zeroconf import ServiceBrowser, Zeroconf
         except ImportError as exc:
             log.exception("zeroconf unavailable")
             return

@@ -14,16 +14,15 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from gi.repository import GObject
-
-from . import db
-from .models import ContentRating
-
 # argon2 is provided by the argon2-cffi pip package. We import lazily so
 # the module loads even if the dep isn't available yet (e.g. while the
 # venv is still being populated during first-run).
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from gi.repository import GObject
+
+from . import db
+from .models import ContentRating
 
 _hasher = PasswordHasher()
 

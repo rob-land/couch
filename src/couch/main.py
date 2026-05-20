@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import sys
 
-from .logging_setup import configure_logging
 from .application import CouchApplication
+from .logging_setup import configure_logging
 
 
 def main(argv=None):

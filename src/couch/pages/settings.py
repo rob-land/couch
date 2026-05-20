@@ -15,7 +15,6 @@ from ..profile import Profile, ProfileManager
 from ..providers import REGISTRY
 from ..source_manager import SourceManager
 
-
 _SIZE_LABELS = [
     ("small", "Small"),
     ("default", "Default"),

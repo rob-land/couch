@@ -9,15 +9,14 @@ get progressive callbacks so a slow source doesn't block fast ones.
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Awaitable, Callable, Iterable
-
+import logging
+from collections.abc import Awaitable, Callable, Iterable
+from typing import Any
 
 from .models import Capability, ContentType, MediaItem
 from .profile import Profile, ProfileManager
 from .providers import MediaProvider, ProviderError
 from .source_manager import SourceManager
-
-import logging
 
 log = logging.getLogger(__name__)
 
@@ -185,7 +184,6 @@ class ContentAggregator:
         Empty when no TMDB token configured. Includes availability
         probe so existing-in-library hits get the green badge.
         """
-        import asyncio
         from . import metadata
         token = metadata.tmdb_token()
         if not token:
@@ -247,6 +245,7 @@ class ContentAggregator:
         on other devices / services scrobbled to Trakt.
         """
         import asyncio
+
         from . import metadata, trakt
         hits = await trakt.user_history(profile.id, limit=limit * 2)
         # Trakt returns episodes individually; collapse so a binge of
@@ -295,6 +294,7 @@ class ContentAggregator:
         availability gets probed before returning.
         """
         import asyncio
+
         from . import metadata, trakt
         hits = await trakt.user_watchlist(profile.id, limit=limit)
         out: list[MediaItem] = []
@@ -334,6 +334,7 @@ class ContentAggregator:
         resolve to a local match before navigating.
         """
         import asyncio
+
         from . import metadata, trakt
         hits = await trakt.recommendations(profile.id, limit=limit)
         out: list[MediaItem] = []

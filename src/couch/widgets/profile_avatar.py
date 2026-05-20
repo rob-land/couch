@@ -6,7 +6,6 @@ from gi.repository import Gtk
 
 from . import image_loader
 
-
 _ACCENT_CLASSES = [f"couch-accent-{i}" for i in range(8)]
 
 

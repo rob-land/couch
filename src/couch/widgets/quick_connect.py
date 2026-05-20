@@ -10,15 +10,13 @@ buttons; the code itself is large enough to read across the room.
 
 from __future__ import annotations
 
-from typing import Callable
+import logging
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
 from .. import async_loop
 from ..models import AuthStatus
 from ..providers.jellyfin import JellyfinProvider
-
-import logging
 
 log = logging.getLogger(__name__)
 

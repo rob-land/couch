@@ -9,19 +9,17 @@ appears below for shows.
 
 from __future__ import annotations
 
-from typing import Callable
-
 from gi.repository import Adw, Gdk, GObject, Gtk
 
-from .. import async_loop, input as input_, metadata
+from .. import async_loop, metadata
+from .. import input as input_
 from ..models import ContentType, MediaItem
-from ..source_manager import SourceManager
 from ..profile import Profile, ProfileManager
+from ..source_manager import SourceManager
 from ..watchlist import WatchlistStore
 from ..widgets import image_loader
 from ..widgets.rail import CouchRail
 from ..widgets.tile import CouchTile
-
 
 # Description-truncation threshold. Roughly three to four lines at the
 # detail-overview font size + page width.

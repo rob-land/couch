@@ -17,13 +17,12 @@ build time / settings.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 import httpx
 
 from . import db, metadata
-
-import logging
 
 log = logging.getLogger(__name__)
 

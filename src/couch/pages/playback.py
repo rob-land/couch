@@ -8,18 +8,17 @@ is still being set up.
 
 from __future__ import annotations
 
+import logging
 import os
 import time
-from typing import Callable
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from .. import async_loop, db, input as input_, trakt
+from .. import async_loop, db, trakt
+from .. import input as input_
 from ..models import ContentType, MediaItem, StreamInfo
 from ..profile import Profile, ProfileManager
 from ..source_manager import SourceManager
-
-import logging
 
 log = logging.getLogger(__name__)
 

@@ -7,7 +7,6 @@ profiles, watch state and cached posters survive upgrades.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from gi.repository import GLib

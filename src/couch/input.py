@@ -7,8 +7,8 @@ to bind reactions without touching raw key codes.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import Enum
-from typing import Callable
 
 from gi.repository import Adw, Gdk, Gtk
 

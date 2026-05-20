@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from .. import async_loop, db, input as input_
+from .. import async_loop, db
+from .. import input as input_
 from ..aggregator import ContentAggregator
 from ..models import ContentType, MediaItem
 from ..profile import Profile
 from ..widgets.tile import CouchTile
-
 
 _TYPE_FILTERS: list[tuple[str, set[ContentType] | None]] = [
     ("All", None),

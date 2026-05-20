@@ -8,13 +8,14 @@ each call.
 from __future__ import annotations
 
 import uuid
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from gi.repository import GObject
 
 from . import db
 from .models import SourceConfig
-from .providers import MediaProvider, REGISTRY, make_provider
+from .providers import REGISTRY, MediaProvider, make_provider
 
 
 class SourceManager(GObject.GObject):
