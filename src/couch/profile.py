@@ -22,31 +22,17 @@ from .models import ContentRating
 # argon2 is provided by the argon2-cffi pip package. We import lazily so
 # the module loads even if the dep isn't available yet (e.g. while the
 # venv is still being populated during first-run).
-try:
-    from argon2 import PasswordHasher
-    from argon2.exceptions import VerifyMismatchError
-    _hasher: PasswordHasher | None = PasswordHasher()
-except Exception:  # pragma: no cover
-    _hasher = None
-    VerifyMismatchError = Exception  # type: ignore
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+
+_hasher = PasswordHasher()
 
 
 def hash_pin(pin: str) -> str:
-    if _hasher is None:
-        # Deterministic fallback so dev without argon2 still works,
-        # clearly tagged so it's never trusted in shipped builds.
-        import hashlib
-        h = hashlib.sha256(pin.encode("utf-8")).hexdigest()
-        return f"sha256:{h}"
     return _hasher.hash(pin)
 
 
 def verify_pin(pin: str, hashed: str) -> bool:
-    if hashed.startswith("sha256:"):
-        import hashlib
-        return hashlib.sha256(pin.encode("utf-8")).hexdigest() == hashed[7:]
-    if _hasher is None:
-        return False
     try:
         return _hasher.verify(hashed, pin)
     except VerifyMismatchError:
