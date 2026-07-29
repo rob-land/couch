@@ -1,11 +1,9 @@
-"""Jellyfin source provider package.
+"""Jellyfin provider.
 
-The original `providers/jellyfin.py` was an 894-line single-class
-file. JellyfinProvider is now assembled here from feature mixins
-(`_http`, `_auth`, `_items`, `_listings`, `_matching`, `_playback`).
-External callers still `from ..providers.jellyfin import JellyfinProvider`.
+Implementation moved to ``suite_providers.aio.jellyfin`` (2026-07-29);
+re-exported here for couch's existing import sites.
 """
 
-from .jellyfin import JellyfinProvider
+from suite_providers.aio.jellyfin import JellyfinProvider
 
 __all__ = ["JellyfinProvider"]
