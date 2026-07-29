@@ -46,7 +46,13 @@ XDG_DATA_DIRS="$PWD/_install/share:${XDG_DATA_DIRS:-/usr/share}" \
 ```
 
 Pip-install `httpx`, `python-mpv`, and `argon2-cffi` if they aren't
-already on the host (or in your toolbox / Flatpak runtime).
+already on the host (or in your toolbox / Flatpak runtime), plus the
+shared suite package:
+
+```sh
+pip install "suite-providers @ git+https://github.com/rob-land/suite.git#subdirectory=providers"
+# or, with a local checkout:  pip install -e ~/projects/suite/providers
+```
 
 ## Running as a Flatpak
 

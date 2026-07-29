@@ -3,6 +3,9 @@
 import socket
 import uuid
 
+from suite_providers import StereoHint
+from suite_providers.naming import jellyfin_format_to_stereo, video_stereo_hint
+
 from ...models import ContentRating, ContentType
 
 # Mapping Jellyfin's `Type` field to our enum.
@@ -19,8 +22,25 @@ TYPE_MAP = {
 INCLUDE_FIELDS = (
     "PrimaryImageAspectRatio,Overview,UserData,RunTimeTicks,"
     "ProductionYear,OfficialRating,ProviderIds,SeriesId,"
-    "ParentIndexNumber,IndexNumber,SeriesName,Genres,People,Chapters"
+    "ParentIndexNumber,IndexNumber,SeriesName,Genres,People,Chapters,"
+    "Video3DFormat,Path"
 )
+
+
+def stereo_hint(jf: dict) -> StereoHint:
+    """Stereo-3D hint for a Jellyfin DTO, in the suite vocabulary.
+
+    ``Video3DFormat`` is authoritative when present (the server parsed
+    it from the filename, or a user set it in the metadata editor);
+    otherwise fall back to the suite's shared filename rules on the
+    item ``Path`` — catches servers that missed the tag.
+    """
+    hint = jellyfin_format_to_stereo(jf.get("Video3DFormat"))
+    if not hint.format.is_stereo:
+        named = video_stereo_hint(jf.get("Path") or "")
+        if named.format.is_stereo:
+            return named
+    return hint
 
 LIBRARY_TYPE_FILTER = {
     ContentType.MOVIE: "Movie",

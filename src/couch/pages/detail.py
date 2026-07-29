@@ -26,6 +26,23 @@ from ..widgets.tile import CouchTile
 _OVERVIEW_PREVIEW_CHARS = 280
 
 
+_STEREO_LABELS = {
+    "sbs-full": "3D · Full SBS",
+    "sbs-half": "3D · Half SBS",
+    "tab-full": "3D · Full Top-Bottom",
+    "tab-half": "3D · Half Top-Bottom",
+    "mvc": "3D · Blu-ray (MVC)",
+    "mvhevc": "3D · MV-HEVC",
+}
+
+
+def _format_stereo(item: MediaItem) -> str:
+    """Meta-line chip for stereoscopic items ('' when the item is 2D)."""
+    if not item.stereo.format.is_stereo:
+        return ""
+    return _STEREO_LABELS.get(item.stereo.format.value, "3D")
+
+
 def _format_runtime(seconds: int | None) -> str:
     if not seconds:
         return ""
@@ -144,6 +161,9 @@ class DetailPage(Adw.NavigationPage):
         runtime = _format_runtime(item.runtime_seconds)
         if runtime:
             self._meta_parts.append(runtime)
+        stereo = _format_stereo(item)
+        if stereo:
+            self._meta_parts.append(stereo)
         self._meta_label = Gtk.Label(
             label=" · ".join(self._meta_parts) if self._meta_parts else "",
             xalign=0.0,

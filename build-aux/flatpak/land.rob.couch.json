@@ -36,6 +36,20 @@
     },
     "python3-deps.json",
     {
+      "name": "suite-providers",
+      "buildsystem": "simple",
+      "build-commands": [
+        "pip3 install --prefix=/app --no-deps --no-build-isolation ./providers"
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://github.com/rob-land/suite.git",
+          "branch": "main"
+        }
+      ]
+    },
+    {
       "name": "couch",
       "buildsystem": "meson",
       "sources": [

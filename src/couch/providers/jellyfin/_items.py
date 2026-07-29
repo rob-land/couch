@@ -3,7 +3,7 @@
 from typing import Any
 
 from ...models import ContentType, MediaItem
-from ._helpers import TYPE_MAP, map_rating, ticks_to_seconds
+from ._helpers import TYPE_MAP, map_rating, stereo_hint, ticks_to_seconds
 
 
 class ItemsMixin:
@@ -79,6 +79,7 @@ class ItemsMixin:
             progress_seconds=progress,
             progress_fraction=(played_pct / 100.0) if played_pct else None,
             genres=list(jf.get("Genres") or []),
+            stereo=stereo_hint(jf),
             chapters=[
                 {
                     "name": c.get("Name") or "",

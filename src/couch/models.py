@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from suite_providers import StereoHint
+
 
 class ContentType(str, Enum):
     MOVIE = "movie"
@@ -115,6 +117,10 @@ class MediaItem:
     progress_fraction: float | None = None
     # Genre / tag list for badging on detail / discovery rails.
     genres: list[str] = field(default_factory=list)
+    # Stereoscopic-3D hint in the suite-wide vocabulary (suite_providers):
+    # format + how it was learned (server tag / filename / probe). Mono
+    # default keeps non-3D providers untouched.
+    stereo: StereoHint = field(default_factory=StereoHint.mono)
     # Chapter list for skip-intro and chapter-skip navigation. Each
     # entry is {"name": str, "start_seconds": float}. Optional.
     chapters: list[dict[str, Any]] = field(default_factory=list)
