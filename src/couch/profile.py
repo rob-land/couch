@@ -67,6 +67,11 @@ class ProfileManager(GObject.GObject):
         self._profiles: dict[str, Profile] = {}
         self._active: Profile | None = None
         self._failed_attempts: dict[str, list[float]] = {}
+        # Credentials captured before any profile exists (first-run
+        # signs into a source, then creates the profile): attached to
+        # the next profile created. In-memory only — the whole flow
+        # happens inside one setup session.
+        self._pending_credentials: dict[str, dict] = {}
         self.reload()
 
     # ------------------------------------------------------------------
@@ -130,6 +135,12 @@ class ProfileManager(GObject.GObject):
     def has_any(self) -> bool:
         return bool(self._profiles)
 
+    def stash_pending_credentials(self, source_id: str,
+                                  credentials: dict) -> None:
+        """Hold source credentials until a profile exists to own them
+        (the first-run sign-in happens before profile creation)."""
+        self._pending_credentials[source_id] = dict(credentials)
+
     def create_profile(
         self, name: str, *, is_kid: bool = False,
         is_protected: bool = False, pin: str | None = None,
@@ -162,6 +173,13 @@ class ProfileManager(GObject.GObject):
                  len(self._profiles)),
             )
         self.reload()
+        # First-run: adopt any credentials captured before a profile
+        # existed (kid profiles don't — an adult signed in during setup;
+        # attach to the next adult profile instead).
+        if self._pending_credentials and not is_kid:
+            for source_id, creds in self._pending_credentials.items():
+                self.set_credentials(pid, source_id, creds)
+            self._pending_credentials.clear()
         return self._profiles[pid], recovery_plain
 
     def update_profile(self, profile_id: str, **fields: Any) -> None:

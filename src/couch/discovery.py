@@ -1,8 +1,16 @@
-"""mDNS discovery for self-hosted media servers.
+"""Server discovery for self-hosted media servers.
 
-Currently scoped to Jellyfin (``_jellyfin._tcp.local.``). The browser
-is started/stopped on demand — typically while an Add Source dialog
-is open — so no zeroconf threads run in the background otherwise.
+Two mechanisms, both scoped to Jellyfin:
+
+- **UDP broadcast** (the protocol Jellyfin actually implements —
+  ``who is JellyfinServer?`` to port 7359, via the shared
+  ``suite_providers.aio.jellyfin.discover``). This is the one that
+  finds a stock server.
+- **mDNS** ``_jellyfin._tcp.local.`` as a bonus for setups that
+  publish it manually via Avahi (Jellyfin itself does not).
+
+Started/stopped on demand — typically while an Add Source dialog is
+open — so nothing runs in the background otherwise.
 """
 
 from __future__ import annotations
@@ -38,6 +46,7 @@ class JellyfinDiscovery:
         self._seen: set[str] = set()
 
     def start(self) -> None:
+        self._udp_probe()
         try:
             from zeroconf import ServiceBrowser, Zeroconf
         except ImportError as exc:
@@ -64,6 +73,33 @@ class JellyfinDiscovery:
         self._zc = None
         self._seen.clear()
 
+    def _udp_probe(self) -> None:
+        """Jellyfin's real discovery: UDP broadcast via the shared
+        suite implementation, results delivered on the GTK loop."""
+        try:
+            from suite_providers.aio.jellyfin import discover
+
+            from .async_loop import run_async
+        except ImportError:
+            log.exception("suite discovery unavailable")
+            return
+
+        def on_result(servers) -> None:
+            for s in servers:
+                self._notify(s.name, s.url)
+
+        try:
+            run_async(discover(timeout=2.5), on_result=on_result)
+        except RuntimeError:
+            log.exception("async loop unavailable for discovery")
+
+    def _notify(self, name: str, url: str) -> None:
+        """Dedup + deliver one discovered server (GTK main loop)."""
+        if url in self._seen:
+            return
+        self._seen.add(url)
+        self._on_found(DiscoveredServer(name=name or url, url=url))
+
     def _on_state_change(self, zeroconf, service_type, name, state_change):
         # `state_change` is a zeroconf.ServiceStateChange enum value.
         # We only react to Added; Removed/Updated aren't useful for our
@@ -81,11 +117,6 @@ class JellyfinDiscovery:
         port = info.port or 8096
         scheme = "https" if port == 443 or port == 8920 else "http"
         url = f"{scheme}://{host}:{port}"
-        if url in self._seen:
-            return
-        self._seen.add(url)
         display = info.name.replace(self.SERVICE, "").rstrip(".")
-        if not display:
-            display = host
-        server = DiscoveredServer(name=display, url=url)
-        GLib.idle_add(lambda: (self._on_found(server), False)[1])
+        GLib.idle_add(
+            lambda: (self._notify(display or host, url), False)[1])

@@ -324,6 +324,14 @@ class AddSourceDialog(Adw.Dialog):
             self._profiles.set_credentials(
                 self._active_profile.id, cfg.id, status.credentials,
             )
+        else:
+            # First-run: no profile exists yet. Hold the sign-in so the
+            # profile the user creates next owns it — without this the
+            # user is asked to sign in twice (setup, then again after
+            # picking their new profile).
+            self._profiles.stash_pending_credentials(
+                cfg.id, status.credentials,
+            )
         self.emit("source-added", cfg.id)
         self.close()
 
