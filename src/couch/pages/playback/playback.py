@@ -20,6 +20,7 @@ from ...source_manager import SourceManager
 from ._autoplay import AutoplayMixin
 from ._controls import ControlsMixin
 from ._mpv import MPVMixin
+from ._render import MpvGLRenderer
 from ._osd import OSDMixin
 from ._pickers import PickersMixin
 
@@ -78,6 +79,18 @@ class PlaybackPage(
         self._video_holder.set_hexpand(True)
         self._video_holder.set_vexpand(True)
         overlay.set_child(self._video_holder)
+
+        # Video renders inside our own window (see _render.py). mpv's
+        # own toplevel would stack unpredictably against couch's window
+        # and steal keyboard focus from the shell's controls.
+        self._video_area = Gtk.GLArea()
+        self._video_area.set_hexpand(True)
+        self._video_area.set_vexpand(True)
+        self._video_area.set_has_depth_buffer(False)
+        self._video_area.set_has_stencil_buffer(False)
+        self._video_area.add_css_class("couch-video")
+        self._video_holder.append(self._video_area)
+        self._renderer = MpvGLRenderer(self._video_area)
 
         # Loading state shown until the first frame lands.
         self._loading = Adw.StatusPage(
@@ -233,14 +246,14 @@ class PlaybackPage(
             config=False,
             terminal=False,
         )
+        # vo=libmpv hands frames to our render context instead of
+        # opening a window. `_embedded` is decided after mpv exists,
+        # since the render context needs the live handle.
+        opts["vo"] = "libmpv"
         if os.environ.get("WAYLAND_DISPLAY"):
             opts["gpu_context"] = "wayland"
-            opts["vo"] = "gpu,wlshm"
         elif os.environ.get("DISPLAY"):
             opts["gpu_context"] = "x11egl"
-            opts["vo"] = "gpu"
-        else:
-            opts["vo"] = "gpu"
 
         # Auto-load preferred subtitle language if configured.
         slang = db.get_setting("playback.slang")
@@ -259,6 +272,19 @@ class PlaybackPage(
             self._show_message(f"Couldn't start mpv: {exc}")
             return False
         log.debug("playback: mpv constructed")
+
+        # Attach the embedded renderer. If the GL context can't be
+        # built (odd driver, no EGL/GLX resolver), fall back to mpv's
+        # own window rather than leaving the user with no video: worse
+        # focus behaviour beats none at all.
+        self._renderer.attach(self._mpv)
+        if self._renderer.ctx is None:
+            log.warning("playback: embedded render unavailable; using a window")
+            try:
+                self._mpv["vo"] = "gpu"
+            except Exception:
+                log.exception("falling back to windowed vo failed")
+            self._video_area.set_visible(False)
 
         # mpv signals a load failure via the 'end-file' event with
         # reason='error'; surface that as an in-app message instead
@@ -320,26 +346,26 @@ class PlaybackPage(
         win.connect("notify::is-active", self._on_window_focus)
 
     def _on_window_focus(self, win, _pspec) -> None:
-        if self._mpv is None:
-            return
-        active = win.get_property("is-active")
-        try:
-            if not active:
-                if not self._mpv.pause:
-                    self._mpv.pause = True
-                    self._auto_paused = True
-            else:
-                if self._auto_paused and self._mpv.pause:
-                    self._mpv.pause = False
-                self._auto_paused = False
-        except Exception:
-            log.exception("focus pause toggle failed")
+        """Kept as a hook, deliberately inert.
+
+        This used to pause whenever couch lost focus — a workaround from
+        when mpv drew into its own toplevel: that window took focus away
+        from the shell, so playback appeared to stop unless couch itself
+        was focused. Now that video renders inside our own window
+        (_render.py), losing focus to another app is no reason to pause;
+        a media player should keep playing.
+        """
+        return
 
     # ── Exit + error surfacing ──
     def _exit(self) -> None:
         if self._mpv is not None:
             # Final progress flush.
             self._maybe_report_progress()
+            # Free the render context before terminating mpv: it holds
+            # GL resources belonging to the context mpv is about to
+            # drop, and tearing down in the other order can crash.
+            self._renderer.close()
             try:
                 self._mpv.terminate()
             except Exception:

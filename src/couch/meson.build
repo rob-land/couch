@@ -91,6 +91,7 @@ python.install_sources(
     'pages/playback/_mpv.py',
     'pages/playback/_osd.py',
     'pages/playback/_pickers.py',
+    'pages/playback/_render.py',
     'pages/playback/playback.py',
   ),
   subdir: meson.project_name() / 'pages' / 'playback',
