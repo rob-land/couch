@@ -13,11 +13,13 @@ from .base import (
     ProviderError,
     ProviderUnreachableError,
 )
+from .grayjay import GrayjayProvider
 from .jellyfin import JellyfinProvider
 
 # provider_id -> class
 REGISTRY: dict[str, type[MediaProvider]] = {
     "jellyfin": JellyfinProvider,
+    "grayjay": GrayjayProvider,
 }
 
 
@@ -33,6 +35,7 @@ __all__ = [
     "ProviderError",
     "ProviderAuthError",
     "ProviderUnreachableError",
+    "GrayjayProvider",
     "JellyfinProvider",
     "REGISTRY",
     "make_provider",

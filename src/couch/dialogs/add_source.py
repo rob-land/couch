@@ -57,6 +57,9 @@ class AddSourceDialog(Adw.Dialog):
             # Quick Connect + password steps are added on demand once
             # we have a server URL.
             self._stack.set_visible_child_name("server")
+        elif provider_id == "grayjay":
+            self._stack.add_named(self._build_plugin_step(), "plugin")
+            self._stack.set_visible_child_name("plugin")
         else:
             page = Adw.PreferencesPage()
             group = Adw.PreferencesGroup()
@@ -68,6 +71,54 @@ class AddSourceDialog(Adw.Dialog):
             self._stack.add_named(page, "noop")
 
         self.connect("closed", self._on_closed)
+
+    # ------------------------------------------------------------------
+    # grayjay: pick a plugin
+    # ------------------------------------------------------------------
+    def _build_plugin_step(self) -> Adw.PreferencesPage:
+        """Offer the first-party plugin list, plus any config URL.
+
+        Plugins are fetched at runtime, never bundled; each carries its
+        own license, so the row states it before the user commits.
+        """
+        from suite_providers.grayjay import OFFICIAL_SOURCES
+
+        page = Adw.PreferencesPage()
+        group = Adw.PreferencesGroup(
+            title="Choose a plugin",
+            description="Plugins are downloaded from the publisher when "
+                        "you add them. FUTO's plugins are AGPL-3.0.",
+        )
+        page.add(group)
+        for name, url in OFFICIAL_SOURCES.items():
+            row = Adw.ActionRow(title=name, subtitle=url, activatable=True)
+            row.connect("activated",
+                        lambda _r, n=name, u=url: self._add_plugin(n, u))
+            group.add(row)
+
+        custom = Adw.PreferencesGroup(
+            title="Or a plugin URL",
+            description="Any Grayjay plugin config (.json) URL.")
+        page.add(custom)
+        self._plugin_url_row = Adw.EntryRow(title="Config URL")
+        self._plugin_url_row.connect(
+            "entry-activated",
+            lambda r: self._add_plugin(r.get_text().strip().rsplit("/", 1)[-1],
+                                       r.get_text().strip()))
+        custom.add(self._plugin_url_row)
+        return page
+
+    def _add_plugin(self, name: str, url: str) -> None:
+        """Install-on-first-use: record the source now, fetch when the
+        aggregator first asks it for content."""
+        if not url:
+            return
+        cfg = self._sources.add_source(
+            "grayjay", display_name=name,
+            config={"plugin_url": url, "plugin_name": name},
+        )
+        self.emit("source-added", cfg.id)
+        self.close()
 
     # ------------------------------------------------------------------
     # step 1: server URL
