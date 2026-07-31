@@ -38,10 +38,13 @@ python.install_sources(
   subdir: meson.project_name(),
 )
 
+# The Jellyfin implementation moved to suite_providers.aio.jellyfin;
+# what remains here are the re-export facade and the Grayjay adapter.
 python.install_sources(
   files(
     'providers/__init__.py',
     'providers/base.py',
+    'providers/grayjay.py',
   ),
   subdir: meson.project_name() / 'providers',
 )
@@ -49,14 +52,6 @@ python.install_sources(
 python.install_sources(
   files(
     'providers/jellyfin/__init__.py',
-    'providers/jellyfin/_auth.py',
-    'providers/jellyfin/_helpers.py',
-    'providers/jellyfin/_http.py',
-    'providers/jellyfin/_items.py',
-    'providers/jellyfin/_listings.py',
-    'providers/jellyfin/_matching.py',
-    'providers/jellyfin/_playback.py',
-    'providers/jellyfin/jellyfin.py',
   ),
   subdir: meson.project_name() / 'providers' / 'jellyfin',
 )
