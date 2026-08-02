@@ -102,3 +102,52 @@ no-op):
    extended past the widget and got clipped by ancestor viewports —
    thin/missing top on landscape tiles. Inside the bounds it can't be
    clipped, at any scale or aspect.
+
+---
+
+## Pass 2 — the other pages (2026-08-02)
+
+Same harness, extended to a page tour: home → detail → search → library
+→ settings → profile picker, one screenshot per keypress (45 frames),
+plus an automated "did this keypress change anything?" check. Findings
+and fixes:
+
+7. **Grids were completely unnavigable** (library, search, profile
+   picker). Verified from both ends: key events reached the window and
+   focus sat on a real grid tile, yet no arrow moved it. GtkFlowBox's
+   built-in keynav does nothing here — with focus on the tile *or* on
+   the GtkFlowBoxChild wrapper. Couch already owns its focus model in
+   rails, so grids got the same treatment: `attach_grid_keynav()` walks
+   the children using their real allocations (so it navigates exactly
+   as the grid looks) and `append_grid_tile()` moves focus to the
+   wrapper, where the existing `flowboxchild:focus > .couch-tile` CSS
+   already drew the ring. Activation now rides `child-activated`.
+8. **Library tabs all read "Newest first"** — the sort-menu loop reused
+   `label` from the tab loop, so every ViewSwitcher tab was titled with
+   the last sort key. Distinct loop variables.
+9. **Library opened focused on the "Filter…" entry** — no visible ring,
+   and Down couldn't escape the text widget, so the page looked dead.
+   Focus now lands on the grid; the entry is one Up away.
+10. **Pushed pages didn't take focus at all** (search, library,
+    settings, setup, profile picker): pushing an `AdwNavigationPage`
+    leaves focus on the covered page, so the new page showed no ring
+    and keys still drove hidden widgets. New `input.ensure_page_focus()`
+    claims focus on "shown" (preferring a page-chosen widget), and is
+    a no-op on pop, where GTK restores focus itself.
+11. **Home's focus watchdog stole focus from pushed pages** — during a
+    push, focus goes None transiently and the watchdog (finding 5) hand
+    ed it back to a hidden home tile, so typing in Search went nowhere.
+    It now only reclaims while home is the visible page.
+12. **Disabled/hidden buttons blocked traversal on the detail page** —
+    an insensitive "Trailer" and an invisible source-picker still
+    occupied grid cells, swallowing Right, so "Watched" was
+    unreachable. Their FlowBoxChild cells now track visibility.
+13. **Search: Down from the entry landed on the *last* filter chip**,
+    and Up out of the results grid was a dead end. Both are explicit
+    now (first chip; grid exit hands focus back to the chips).
+14. **Any focused button now draws a ring** (`.couch button:focus`) —
+    several header/settings controls had no focus indication at all.
+
+Re-verified: the tour's only remaining no-op keypresses are legitimate
+boundaries (last column of a grid, single-row action bar, Escape on the
+root page), and the home-rails drive still passes unchanged.

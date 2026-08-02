@@ -223,7 +223,7 @@ class DetailPage(Adw.NavigationPage):
             lambda *_: self.emit("play-requested", self._active_item),
         )
         actions.append(self._play_btn)
-        self._play_btn.grab_focus()
+        input_.ensure_page_focus(self, lambda: self._play_btn)
 
         # Source picker — built lazily once aggregator returns
         # multiple matches for this canonical_id. Hidden by default.
@@ -231,6 +231,13 @@ class DetailPage(Adw.NavigationPage):
         self._source_picker.add_css_class("pill")
         self._source_picker.set_visible(False)
         actions.append(self._source_picker)
+        # Hide its FlowBoxChild in lockstep: a visible-but-empty cell
+        # swallowed the first Right press out of the play button.
+        _picker_cell = self._source_picker.get_parent()
+        _picker_cell.set_visible(False)
+        self._source_picker.bind_property(
+            "visible", _picker_cell, "visible",
+            GObject.BindingFlags.SYNC_CREATE)
 
         self._watchlist_btn = Gtk.Button()
         self._watchlist_btn.add_css_class("pill")
@@ -250,12 +257,28 @@ class DetailPage(Adw.NavigationPage):
             "clicked", lambda *_: self._open_trailer())
         self._trailer_url: str | None = None
         actions.append(self._trailer_btn)
+        # An insensitive button still occupies a grid cell and stops
+        # rightward traversal dead, so "Watched" became unreachable.
+        # Hide the whole cell until a trailer actually turns up.
+        _trailer_cell = self._trailer_btn.get_parent()
+        _trailer_cell.set_visible(False)
+        self._trailer_btn.bind_property(
+            "sensitive", _trailer_cell, "visible",
+            GObject.BindingFlags.SYNC_CREATE)
 
         self._watched_btn = Gtk.Button()
         self._watched_btn.add_css_class("pill")
         self._watched_btn.connect("clicked",
                                   lambda *_: self._toggle_watched())
         actions.append(self._watched_btn)
+
+        # Focus the buttons directly: the FlowBoxChild wrappers draw no
+        # focus ring (suppressed globally for the tile grids), so focus
+        # landing on a wrapper here would be invisible.
+        wrapper = actions.get_first_child()
+        while wrapper is not None:
+            wrapper.set_focusable(False)
+            wrapper = wrapper.get_next_sibling()
         self._refresh_watched_btn()
 
         # "More like this" rail — provider-side similar items, hidden

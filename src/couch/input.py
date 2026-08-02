@@ -115,3 +115,29 @@ def _pop_nearest_nav(widget: Gtk.Widget) -> bool:
             return False
         parent = parent.get_parent()
     return False
+
+
+def ensure_page_focus(page, preferred=None) -> None:
+    """Give keyboard focus to ``page`` when it is shown.
+
+    Pushing an ``Adw.NavigationPage`` does not move keyboard focus: it
+    stays on the now-covered page, so the new page shows no focus ring
+    and D-pad events keep going to hidden widgets (activating one
+    pushes yet another page on top). On "shown", if focus is not
+    already inside the page, focus ``preferred()`` when given (and
+    mapped), else the first focusable child.
+
+    Popping is unaffected: "shown" fires for the revealed page too,
+    but GTK restores focus into it first, so the guard no-ops.
+    """
+    def _take(_page, *_a):
+        root = page.get_root()
+        focus = root.get_focus() if root else None
+        if focus is not None and focus.is_ancestor(page):
+            return
+        target = preferred() if preferred is not None else None
+        if target is not None and target.grab_focus():
+            return
+        page.child_focus(Gtk.DirectionType.TAB_FORWARD)
+
+    page.connect("shown", _take)

@@ -11,6 +11,7 @@ from __future__ import annotations
 from gi.repository import Adw, GObject, Gtk
 
 from .. import db, trakt
+from .. import input as input_
 from ..profile import Profile, ProfileManager
 from ..providers import REGISTRY
 from ..source_manager import SourceManager
@@ -48,6 +49,7 @@ class SettingsPage(Adw.NavigationPage):
                  profiles: ProfileManager,
                  active_profile: Profile | None = None) -> None:
         super().__init__(title="Settings")
+        input_.ensure_page_focus(self)
         self._sources = sources
         self._profiles = profiles
         self._active = active_profile

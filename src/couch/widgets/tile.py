@@ -6,7 +6,7 @@ so the parent page can navigate to a detail page or start playback.
 
 from __future__ import annotations
 
-from gi.repository import GLib, GObject, Gtk
+from gi.repository import Gdk, GLib, GObject, Gtk
 
 from ..models import ContentType, MediaItem
 from . import image_loader
@@ -262,6 +262,117 @@ class CouchTile(Gtk.Button):
 
     def _on_clicked(self, *_a) -> None:
         self.emit("activated-item", self.item)
+
+
+def append_grid_tile(flowbox: Gtk.FlowBox, tile: "CouchTile") -> Gtk.Widget:
+    """Append ``tile`` to ``flowbox`` so D-pad navigation works.
+
+    GtkFlowBox moves focus between its GtkFlowBoxChild wrappers. When a
+    focusable widget *inside* a wrapper holds focus instead, the arrow
+    keys do nothing at all — the events arrive, the focus never moves
+    (QA 2026-08-02: whole grids were unnavigable). So a tile in a grid
+    must not be focusable itself; the wrapper takes focus, the CSS
+    draws the ring via ``flowboxchild:focus > .couch-tile``, and
+    ``GtkFlowBox::child-activated`` carries activation.
+
+    Rails are unaffected: there the tile sits in a plain GtkBox and
+    must keep its own focusability.
+    """
+    flowbox.append(tile)
+    tile.set_focusable(False)
+    tile.set_can_focus(False)
+    return tile.get_parent()
+
+
+def attach_grid_keynav(flowbox: Gtk.FlowBox, on_exit=None) -> None:
+    """Explicit arrow-key navigation for a tile grid.
+
+    GtkFlowBox's built-in keynav never moves focus here — verified with
+    the events arriving at the window and focus sitting on the tile
+    *and* on the GtkFlowBoxChild (QA 2026-08-02). Rather than depend on
+    it, walk the children ourselves. Rows are derived from the actual
+    allocations, so the grid navigates exactly as it looks, whatever
+    the current column count.
+
+    Movement that would leave the grid is offered to ``on_exit(dx, dy)``
+    — GTK's own escape from a grid is unreliable, so pages that have
+    somewhere to go (a filter row above) say so explicitly. Return True
+    from it to consume the key.
+    """
+    def on_key(_ctrl, keyval, _keycode, _state):
+        deltas = {
+            Gdk.KEY_Left: (-1, 0), Gdk.KEY_KP_Left: (-1, 0),
+            Gdk.KEY_Right: (1, 0), Gdk.KEY_KP_Right: (1, 0),
+            Gdk.KEY_Up: (0, -1), Gdk.KEY_KP_Up: (0, -1),
+            Gdk.KEY_Down: (0, 1), Gdk.KEY_KP_Down: (0, 1),
+        }
+        delta = deltas.get(keyval)
+        if delta is None:
+            return False
+        root = flowbox.get_root()
+        focus = root.get_focus() if root is not None else None
+        if focus is None:
+            return False
+        # The focus may sit on the wrapper or on something inside it.
+        child = focus
+        while child is not None and not isinstance(child, Gtk.FlowBoxChild):
+            child = child.get_parent()
+        if child is None or child.get_parent() is not flowbox:
+            return False
+
+        rows: list[list[Gtk.FlowBoxChild]] = []
+        cur = flowbox.get_first_child()
+        last_y = None
+        while cur is not None:
+            ok, bounds = cur.compute_bounds(flowbox)
+            y = round(bounds.get_y()) if ok else 0
+            if last_y is None or y != last_y:
+                rows.append([cur])
+                last_y = y
+            else:
+                rows[-1].append(cur)
+            cur = cur.get_next_sibling()
+
+        pos = next((( r, c) for r, row in enumerate(rows)
+                    for c, w in enumerate(row) if w is child), None)
+        if pos is None:
+            return False
+        row_i, col_i = pos
+        dx, dy = delta
+        if dy:
+            row_i += dy
+            if not 0 <= row_i < len(rows):
+                return bool(on_exit and on_exit(dx, dy))
+            col_i = min(col_i, len(rows[row_i]) - 1)
+        else:
+            col_i += dx
+            if col_i < 0 or col_i >= len(rows[row_i]):
+                return bool(on_exit and on_exit(dx, dy))
+        target = rows[row_i][col_i]
+        # Land focus the same way it currently sits: on the wrapper for
+        # grids built with append_grid_tile, or on the inner widget for
+        # grids whose tiles stay focusable (the profile picker), so the
+        # matching :focus ring shows either way.
+        if focus is child:
+            target.grab_focus()
+        elif not target.child_focus(Gtk.DirectionType.TAB_FORWARD):
+            target.grab_focus()
+        # child_focus() can report success without actually moving
+        # focus (a wrapper whose only child is non-focusable); losing
+        # focus entirely deadens every later keypress, so verify.
+        if root is not None and root.get_focus() is None:
+            target.grab_focus()
+        return True
+
+    ctrl = Gtk.EventControllerKey()
+    ctrl.connect("key-pressed", on_key)
+    flowbox.add_controller(ctrl)
+
+
+def grid_tile_for(child: Gtk.Widget) -> "CouchTile | None":
+    """The CouchTile inside a GtkFlowBoxChild, if any."""
+    inner = child.get_child() if isinstance(child, Gtk.FlowBoxChild) else child
+    return inner if isinstance(inner, CouchTile) else None
 
 
 class CouchSkeletonTile(Gtk.Box):

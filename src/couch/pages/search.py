@@ -7,14 +7,15 @@ or types via on-screen keyboard; we lean on GTK's built-in
 
 from __future__ import annotations
 
-from gi.repository import Adw, GLib, GObject, Gtk
+from gi.repository import Adw, Gdk, GLib, GObject, Gtk
 
 from .. import async_loop, db
 from .. import input as input_
 from ..aggregator import ContentAggregator
 from ..models import ContentType, MediaItem
 from ..profile import Profile
-from ..widgets.tile import CouchTile
+from ..widgets.tile import (CouchTile, append_grid_tile,
+                            attach_grid_keynav, grid_tile_for)
 
 _TYPE_FILTERS: list[tuple[str, set[ContentType] | None]] = [
     ("All", None),
@@ -61,6 +62,10 @@ class SearchPage(Adw.NavigationPage):
         self._entry.set_placeholder_text(
             "Search across all your sources…")
         self._entry.connect("search-changed", self._on_changed)
+        # Down out of the entry: GTK picked the *last* filter chip.
+        entry_keys = Gtk.EventControllerKey()
+        entry_keys.connect("key-pressed", self._on_entry_key)
+        self._entry.add_controller(entry_keys)
         outer.append(self._entry)
 
         # Type-filter chip row.
@@ -124,14 +129,14 @@ class SearchPage(Adw.NavigationPage):
         self._grid.set_min_children_per_line(2)
         self._grid.set_selection_mode(Gtk.SelectionMode.NONE)
         self._grid.set_homogeneous(True)
+        self._grid.connect("child-activated", self._on_child_activated)
+        attach_grid_keynav(self._grid, on_exit=self._grid_exit)
         scroller.set_child(self._grid)
 
         self._stack.set_visible_child_name("status")
 
         input_.attach(self, self._on_action)
-
-        # Defer focus until mapped so it actually takes.
-        self.connect("realize", lambda *_: self._entry.grab_focus())
+        input_.ensure_page_focus(self, lambda: self._entry)
 
     def _on_changed(self, *_a) -> None:
         if self._debounce_source:
@@ -204,11 +209,33 @@ class SearchPage(Adw.NavigationPage):
             self._grid.remove(child)
             child = nxt
         for it in items[:120]:
-            tile = CouchTile(it, orientation="poster")
-            tile.connect("activated-item",
-                         lambda _t, item: self.emit("item-activated", item))
-            self._grid.append(tile)
+            append_grid_tile(self._grid, CouchTile(it, orientation="poster"))
         self._stack.set_visible_child_name("results")
+
+    def _on_entry_key(self, _ctrl, keyval, _kc, _state) -> bool:
+        if keyval not in (Gdk.KEY_Down, Gdk.KEY_KP_Down):
+            return False
+        chip = self._type_chip_row.get_first_child()
+        if chip is not None and self._type_chip_row.get_visible():
+            return chip.grab_focus()
+        child = self._grid.get_first_child()
+        return bool(child is not None and child.grab_focus())
+
+    def _grid_exit(self, _dx: int, dy: int) -> bool:
+        """Leaving the results grid upward returns to the filter chips
+        (GTK's own upward escape from the grid does nothing)."""
+        if dy < 0:
+            chip = self._type_chip_row.get_first_child()
+            if chip is not None and self._type_chip_row.get_visible():
+                return chip.grab_focus()
+            return self._entry.grab_focus()
+        return False
+
+    def _on_child_activated(self, _grid: Gtk.FlowBox,
+                            child: Gtk.FlowBoxChild) -> None:
+        tile = grid_tile_for(child)
+        if tile is not None:
+            self.emit("item-activated", tile.item)
 
     def _on_type_chip(self, btn: Gtk.ToggleButton,
                       types: set[ContentType] | None) -> None:

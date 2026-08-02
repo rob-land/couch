@@ -10,6 +10,7 @@ from __future__ import annotations
 from gi.repository import Adw, GObject, Gtk
 
 from .. import async_loop, trakt
+from .. import input as input_
 from ..profile import ProfileManager
 from ..source_manager import SourceManager
 
@@ -28,6 +29,7 @@ class SetupPage(Adw.NavigationPage):
     def __init__(self, sources: SourceManager,
                  profiles: ProfileManager) -> None:
         super().__init__(title="Welcome")
+        input_.ensure_page_focus(self)
         self._sources = sources
         self._profiles = profiles
 

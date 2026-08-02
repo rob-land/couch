@@ -12,6 +12,7 @@ from gi.repository import Adw, Gdk, GObject, Gtk
 from .. import db  # noqa: A005 — module name shadow is fine
 from .. import input as input_
 from ..profile import Profile, ProfileManager
+from ..widgets.tile import attach_grid_keynav
 from ..widgets.profile_avatar import CouchProfileAvatar
 
 _DIGIT_KEYS = {
@@ -69,6 +70,7 @@ class ProfilePickerPage(Adw.NavigationPage):
         self._row.set_homogeneous(True)
         self._row.set_row_spacing(8)
         self._row.set_column_spacing(8)
+        attach_grid_keynav(self._row)
         outer.append(self._row)
 
         manage_btn = Gtk.Button(label="Manage Profiles")
@@ -82,6 +84,10 @@ class ProfilePickerPage(Adw.NavigationPage):
         profiles.connect("profiles-changed", lambda *_: self._rebuild())
 
         input_.attach(self, self._on_action)
+        # The tiles are rebuilt asynchronously-ish and grab_focus()
+        # before map silently fails, so hand the target to the helper.
+        self._focus_target: Gtk.Widget | None = None
+        input_.ensure_page_focus(self, lambda: self._focus_target)
 
         digit_ctrl = Gtk.EventControllerKey()
         digit_ctrl.connect("key-pressed", self._on_digit_pressed)
@@ -118,7 +124,8 @@ class ProfilePickerPage(Adw.NavigationPage):
                 focus_target = tile
         # Trailing "Add" tile.
         self._row.append(self._make_add_tile())
-        if focus_target is not None:
+        self._focus_target = focus_target
+        if focus_target is not None and self.get_mapped():
             focus_target.grab_focus()
 
     def _make_tile(self, prof: Profile) -> Gtk.Widget:

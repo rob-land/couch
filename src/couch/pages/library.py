@@ -13,7 +13,9 @@ from .. import input as input_
 from ..aggregator import ContentAggregator
 from ..models import ContentType, MediaItem
 from ..profile import Profile
-from ..widgets.tile import CouchSkeletonTile, CouchTile
+from ..widgets.tile import (CouchSkeletonTile, CouchTile,
+                            append_grid_tile, attach_grid_keynav,
+                            grid_tile_for)
 
 _TABS = [
     ("Movies", ContentType.MOVIE),
@@ -126,16 +128,20 @@ class LibraryPage(Adw.NavigationPage):
             sort_list = Gtk.ListBox()
             sort_list.set_selection_mode(Gtk.SelectionMode.NONE)
             sort_list.add_css_class("couch-track-picker")
-            for key, label, _ in _SORT_KEYS:
+            # NB: distinct loop variables — reusing `label` here
+            # rebound the tab label from the outer loop, so every
+            # ViewSwitcher tab ended up titled "Newest first".
+            for sort_id, sort_label, _ in _SORT_KEYS:
                 row = Gtk.ListBoxRow()
                 row.add_css_class("couch-track-row")
-                row.set_child(Gtk.Label(label=label, xalign=0.0,
+                row.set_child(Gtk.Label(label=sort_label, xalign=0.0,
                                         margin_top=10, margin_bottom=10,
                                         margin_start=14, margin_end=14))
                 click = Gtk.GestureClick()
                 click.connect(
                     "released",
-                    lambda *_, c=ctype, k=key, b=sort_btn, lbl=label,
+                    lambda *_, c=ctype, k=sort_id, b=sort_btn,
+                    lbl=sort_label,
                     p=sort_popover: self._set_sort(c, k, b, lbl, p),
                 )
                 row.add_controller(click)
@@ -151,6 +157,8 @@ class LibraryPage(Adw.NavigationPage):
             grid.set_homogeneous(True)
             grid.set_row_spacing(8)
             grid.set_column_spacing(8)
+            grid.connect("child-activated", self._on_child_activated)
+            attach_grid_keynav(grid)
             outer.append(grid)
 
             stack.add_titled(scroller, ctype.value, label)
@@ -175,6 +183,12 @@ class LibraryPage(Adw.NavigationPage):
         )
 
         input_.attach(self, self._on_action)
+        # Land on the grid, not the "Filter…" entry: GTK hands initial
+        # focus to the first focusable child, where a D-pad user sees
+        # no ring and Down doesn't escape the text widget. The grid
+        # fills asynchronously, so _render_grid retries this once.
+        self._want_grid_focus = True
+        self.connect("shown", lambda *_: self._focus_grid())
 
     def _fetch(self, ctype: ContentType) -> None:
         async def _go():
@@ -334,19 +348,41 @@ class LibraryPage(Adw.NavigationPage):
             empty.set_margin_top(48)
             grid.append(empty)
             return
-        first_tile = None
         for item in items:
-            tile = CouchTile(item, orientation="poster")
-            tile.connect("activated-item",
-                         lambda _t, it: self.emit("item-activated", it))
-            grid.append(tile)
-            if first_tile is None:
-                first_tile = tile
-        # Focus the first tile so D-pad navigation just works as soon
-        # as items appear.
-        if first_tile is not None:
+            append_grid_tile(grid, CouchTile(item, orientation="poster"))
+        # First population only: put focus on the grid. (Doing it on
+        # every render stole focus mid-typing in the filter entry, and
+        # an idle_add ran before the tiles were mapped, so the grab
+        # silently failed.)
+        if self._want_grid_focus:
             from gi.repository import GLib
-            GLib.idle_add(lambda t=first_tile: (t.grab_focus(), False)[1])
+            GLib.timeout_add(50, self._focus_grid)
+
+    def _on_child_activated(self, _grid: Gtk.FlowBox,
+                            child: Gtk.FlowBoxChild) -> None:
+        tile = grid_tile_for(child)
+        if tile is not None:
+            self.emit("item-activated", tile.item)
+
+    def _first_tile(self) -> Gtk.Widget | None:
+        """Focus target for the visible tab's grid: the FlowBoxChild
+        wrapping the first tile (see append_grid_tile)."""
+        name = self._stack.get_visible_child_name()
+        for ctype, grid in self._grids.items():
+            if ctype.value != name:
+                continue
+            child = grid.get_first_child()
+            while child is not None:
+                if grid_tile_for(child) is not None:
+                    return child
+                child = child.get_next_sibling()
+        return None
+
+    def _focus_grid(self) -> bool:
+        tile = self._first_tile()
+        if tile is not None and tile.grab_focus():
+            self._want_grid_focus = False
+        return False
 
     def _on_action(self, action: input_.Action) -> bool:
         return False

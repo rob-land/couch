@@ -168,12 +168,18 @@ class HomePage(Adw.NavigationPage):
         def _watch_focus(win, _pspec):
             fw = win.get_focus()
             from ..widgets.tile import CouchTile
-            if isinstance(fw, CouchTile):
+            if isinstance(fw, CouchTile) and fw.is_ancestor(self):
                 self._last_tile = fw
             elif (isinstance(fw, (Gtk.ScrolledWindow, Gtk.Viewport))
                   or fw is None) and self._last_tile is not None:
-                from gi.repository import GLib as _glib
-                _glib.idle_add(self._last_tile.grab_focus)
+                # Reclaim ONLY while home is the visible page: during a
+                # push, focus goes None transiently and reclaiming here
+                # yanked it back to a hidden tile — typed text vanished
+                # and Return re-activated the covered tile.
+                nav = self.get_ancestor(Adw.NavigationView)
+                if nav is None or nav.get_visible_page() is self:
+                    from gi.repository import GLib as _glib
+                    _glib.idle_add(self._last_tile.grab_focus)
 
         def _on_root(*_a):
             root = self.get_root()
