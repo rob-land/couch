@@ -47,8 +47,13 @@ window.couch headerbar {
 .couch-tile.focused,
 flowboxchild:focus > .couch-tile,
 flowboxchild:focus-within > .couch-tile {
+  /* Ring drawn INSIDE the tile bounds (negative offset): an outside
+   * ring extended past the widget under scale(1.05) and got clipped
+   * by scroller/viewport edges — top segment thin-to-missing on
+   * landscape tiles (QA 2026-08-01 finding 6). Inside the bounds,
+   * no ancestor can clip it, at any scale. */
   outline: 4px solid @accent_color;
-  outline-offset: 2px;
+  outline-offset: -4px;
   background-color: alpha(@accent_bg_color, 0.18);
   transform: scale(1.05);
   box-shadow: 0 8px 28px alpha(black, 0.55);

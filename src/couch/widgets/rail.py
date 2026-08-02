@@ -51,6 +51,7 @@ class CouchRail(Gtk.Box):
         scroller.set_min_content_height(
             380 if orientation == "backdrop" else 500
         )
+        self._scroller = scroller
         self.append(scroller)
 
         # Padding so the first/last tile's outline + scale(1.05) on
@@ -62,6 +63,13 @@ class CouchRail(Gtk.Box):
         self._row.set_margin_start(24)
         self._row.set_margin_end(24)
         scroller.set_child(self._row)
+        # The rail does its own leanback alignment (align_focus); the
+        # viewport's built-in scroll-just-enough-to-reveal fights it
+        # and leaves the focused tile clipped at the edge (QA
+        # 2026-08-01 finding 1).
+        vp = scroller.get_first_child()
+        if isinstance(vp, Gtk.Viewport):
+            vp.set_scroll_to_focus(False)
 
         # Tile-level focus tracking handles "scroll the rail into view"
         # — see CouchTile. Doing it at the rail level fired spuriously
@@ -122,20 +130,30 @@ class CouchRail(Gtk.Box):
     def _on_tile_activated(self, _tile, item: MediaItem) -> None:
         self.emit("item-activated", item)
 
-    def scroll_into_view(self) -> None:
-        """Ensure this rail (title + tile row) is visible inside its
-        nearest vertical ScrolledWindow ancestor. No-op when the
-        rail is already fully in view.
+    #: horizontal alignment keeps this much of the neighbouring card
+    #: visible on each side of the focused tile — the "peek" that says
+    #: the rail scrolls (leanback convention).
+    PEEK_PX = 120.0
 
-        Used by CouchTile on focus to keep the rail header visible
-        with the focused tile.
-        """
+    def align_focus(self, tile: Gtk.Widget) -> None:
+        """Leanback alignment for a freshly focused tile (QA
+        2026-08-01 findings 1-4): center this rail vertically in the
+        page scroller — heading always visible, neighbour rails
+        peeking above/below at stable positions — and scroll the row
+        so the tile is fully visible with the next card peeking."""
+        self._align_rail_vertically()
+        self._align_tile_horizontally(tile)
+
+    def _align_rail_vertically(self) -> None:
         sw = self.get_parent()
         # Skip the rail's OWN horizontal ScrolledWindow; want the
-        # outer vertical one.
+        # outer vertical one. (get_policy() returns (h, v) — there is
+        # no get_vscrollbar_policy in GTK4; the old call raised and
+        # was silently swallowed, so this method never actually ran
+        # before 2026-08-01.)
         while sw is not None and not (
             isinstance(sw, Gtk.ScrolledWindow)
-            and sw.get_vscrollbar_policy() != Gtk.PolicyType.NEVER
+            and sw.get_policy()[1] != Gtk.PolicyType.NEVER
         ):
             sw = sw.get_parent()
         if sw is None:
@@ -144,29 +162,44 @@ class CouchRail(Gtk.Box):
         adj = sw.get_vadjustment()
         if adj is None:
             return
-        title_text = (self._title_label.get_text()
-                      if hasattr(self, "_title_label") else "?")
         ok, bounds = self.compute_bounds(sw.get_child() or sw)
         if not ok:
-            log.debug("rail-scroll %r: compute_bounds failed", title_text)
+            log.debug("rail-scroll: compute_bounds failed")
             return
-        # clamp_page scrolls just enough to put [lower, upper] in the
-        # viewport. No-op when the range is already visible — so a
-        # focused tile in an already-visible rail won't redundantly
-        # snap the page.
-        log.debug(
-            "rail-scroll %r: y=%.0f h=%.0f adj=%.0f page=%.0f upper=%.0f",
-            title_text, bounds.get_y(), bounds.get_height(),
-            adj.get_value(), adj.get_page_size(), adj.get_upper(),
-        )
-        # Pad upward by 8px so the rail title isn't pinned right
-        # against the viewport edge — gives breathing room.
-        adj.clamp_page(
-            max(0.0, bounds.get_y() - 8),
-            bounds.get_y() + bounds.get_height(),
-        )
-        log.debug("rail-scroll %r: after adj=%.0f",
-                  title_text, adj.get_value())
+        # get_child() returns the auto-created viewport, so bounds are
+        # VIEW-relative; add the current scroll offset to get content
+        # coordinates (using view coords directly made every other
+        # keypress re-align relative to the last alignment — the page
+        # oscillated).
+        y = bounds.get_y() + adj.get_value()
+        # Center the rail in the page: a deterministic per-rail resting
+        # position (no approach-direction wobble), the heading always
+        # in view, and partially visible neighbours instead of
+        # arbitrary caption slivers.
+        page = adj.get_page_size()
+        target = y - (page - bounds.get_height()) / 2.0
+        adj.set_value(max(0.0, min(target,
+                                   adj.get_upper() - page)))
+
+    def _align_tile_horizontally(self, tile: Gtk.Widget) -> None:
+        adj = self._scroller.get_hadjustment()
+        vp = self._scroller.get_first_child()
+        if adj is None or vp is None:
+            return
+        ok, b = tile.compute_bounds(vp)   # view-relative coordinates
+        if not ok:
+            return
+        page = adj.get_page_size()
+        peek = min(self.PEEK_PX, page / 6.0)
+        x0, x1 = b.get_x(), b.get_x() + b.get_width()
+        if x1 > page - peek:              # clipped (or crowding) right
+            delta = x1 - (page - peek)
+        elif x0 < peek:                   # clipped (or crowding) left
+            delta = x0 - peek
+        else:
+            return
+        adj.set_value(max(0.0, min(adj.get_value() + delta,
+                                   adj.get_upper() - page)))
 
     def _on_error(self, exc: BaseException) -> None:
         log.exception("rail loader failed")

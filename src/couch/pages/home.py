@@ -143,6 +143,45 @@ class HomePage(Adw.NavigationPage):
         self._rails_box.set_margin_top(16)
         self._rails_box.set_margin_bottom(48)
         scroller.set_child(self._rails_box)
+        # CouchRail.align_focus owns vertical positioning (rail
+        # centered, heading visible, neighbours peeking); the
+        # viewport's scroll-just-enough default fights it and strands
+        # rail headings offscreen (QA 2026-08-01 findings 2-4).
+        vp = scroller.get_first_child()
+        if isinstance(vp, Gtk.Viewport):
+            vp.set_scroll_to_focus(False)
+        # At the bottom-most focusable rail, a further Down has nowhere
+        # to go; the scroller's keynav-failed fallback then grabs focus
+        # for itself (tile ring swaps to the default focus style) and
+        # tries to scroll. Trap it: Down past the end is a clean no-op.
+        # Up is NOT trapped — that's the route into the header bar.
+        scroller.connect(
+            "keynav-failed",
+            lambda _w, direction: direction == Gtk.DirectionType.DOWN,
+        )
+        # Belt-and-suspenders for the same class of bug (QA 2026-08-01
+        # finding 5): if focus ever lands on a scroller/viewport — a
+        # widget with no visible focus indicator, leaving the user
+        # lost — hand it straight back to the last focused tile.
+        self._last_tile: Gtk.Widget | None = None
+
+        def _watch_focus(win, _pspec):
+            fw = win.get_focus()
+            from ..widgets.tile import CouchTile
+            if isinstance(fw, CouchTile):
+                self._last_tile = fw
+            elif (isinstance(fw, (Gtk.ScrolledWindow, Gtk.Viewport))
+                  or fw is None) and self._last_tile is not None:
+                from gi.repository import GLib as _glib
+                _glib.idle_add(self._last_tile.grab_focus)
+
+        def _on_root(*_a):
+            root = self.get_root()
+            if root is not None and not getattr(self, "_focus_watched", False):
+                self._focus_watched = True
+                root.connect("notify::focus-widget", _watch_focus)
+
+        self.connect("map", _on_root)
 
         self._empty = Adw.StatusPage(
             icon_name="video-display-symbolic",

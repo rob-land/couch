@@ -130,13 +130,11 @@ class CouchTile(Gtk.Button):
         )
         image_loader.fetch(url, self._on_image)
 
-        # When this tile gains focus, ask the rail it's part of to
-        # scroll into view (clamp_page = no-op if already visible).
-        # Run on a 50ms timeout — GTK's own focus-into-view scroll
-        # also fires on focus and races our handler if we use plain
-        # idle_add (sometimes wins, sometimes loses depending on
-        # when its idle source was registered). 50ms reliably puts
-        # us after the layout settles.
+        # When this tile gains focus, the rail does the leanback
+        # alignment (rail centered in the page, tile fully visible
+        # with a peek). The viewport's own scroll-to-focus is disabled
+        # rail-side; the 50ms timeout just lets layout settle before
+        # we measure bounds.
         focus_ctrl = Gtk.EventControllerFocus()
         focus_ctrl.connect(
             "enter",
@@ -153,9 +151,12 @@ class CouchTile(Gtk.Button):
             parent = parent.get_parent()
         if parent is not None:
             try:
-                parent.scroll_into_view()
+                parent.align_focus(self)
             except Exception:
-                pass
+                # Loud, not silent: a swallowed AttributeError here hid
+                # the fact that rail scrolling was dead code for weeks.
+                import logging
+                logging.getLogger(__name__).exception("align_focus failed")
         return False
 
     _PROVIDER_LOGOS = {
