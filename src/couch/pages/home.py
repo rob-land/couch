@@ -10,7 +10,7 @@ we surface an Adw.Banner at the top with a one-click jump into Sign In.
 
 from __future__ import annotations
 
-from gi.repository import Adw, GObject, Gtk
+from gi.repository import Adw, Gdk, GObject, Gtk
 
 from .. import input as input_
 from ..aggregator import ContentAggregator
@@ -111,6 +111,7 @@ class HomePage(Adw.NavigationPage):
         action_row.append(settings_btn)
 
         toolbar.add_top_bar(action_row)
+        self._topbar_keys(action_row)
 
         # Banner for sign-in needed; sits between the action row and content.
         self._banner = Adw.Banner()
@@ -127,6 +128,8 @@ class HomePage(Adw.NavigationPage):
             "button-clicked", lambda *_: self.reload_rails(),
         )
         toolbar.add_top_bar(self._error_banner)
+        self._topbar_keys(self._banner)
+        self._topbar_keys(self._error_banner)
 
         # Stack toggles between the rails (when at least one populates)
         # and a friendly empty state for fresh setups.
@@ -179,7 +182,7 @@ class HomePage(Adw.NavigationPage):
                 nav = self.get_ancestor(Adw.NavigationView)
                 if nav is None or nav.get_visible_page() is self:
                     from gi.repository import GLib as _glib
-                    _glib.idle_add(self._last_tile.grab_focus)
+                    _glib.idle_add(self._reclaim_focus, win)
 
         def _on_root(*_a):
             root = self.get_root()
@@ -265,6 +268,80 @@ class HomePage(Adw.NavigationPage):
     def _on_banner_clicked(self, _banner) -> None:
         if getattr(self, "_banner_target", None):
             self.emit("sign-in-requested", self._banner_target)
+
+    def _reclaim_focus(self, win) -> bool:
+        """Restore focus to the last tile — but only if focus is still
+        nowhere useful. grab_focus() drops focus to None for an instant,
+        so an unconditional restore raced every deliberate focus move
+        and snapped the selection back to where it came from (the
+        "stuck selection" field report, 2026-08-02)."""
+        current = win.get_focus()
+        if current is None or isinstance(
+            current, (Gtk.ScrolledWindow, Gtk.Viewport)
+        ):
+            tile = self._last_tile
+            if tile is None or tile.get_root() is None:
+                # A rail repopulating drops the focused tile out of the
+                # tree; restoring it then focuses nothing and the whole
+                # UI goes dead. Fall back to a tile that still exists.
+                tile = self._first_rail_tile()
+            if tile is not None:
+                tile.grab_focus()
+        return False
+
+    def _on_rail_key(self, _ctrl, keyval, _keycode, _state,
+                     rail: CouchRail) -> bool:
+        """Up/Down moves between rails, landing on each rail's
+        remembered tile.
+
+        Geometric focus movement only considers what is currently on
+        screen, so once a rail was scrolled along, its neighbours had
+        no candidate at that horizontal position and Up/Down simply
+        stopped working — the selection appeared stuck (field report
+        2026-08-02). Leaving the rail stack (up from the first rail) is
+        still left to GTK so the top bars stay reachable.
+        """
+        if keyval in (Gdk.KEY_Up, Gdk.KEY_KP_Up):
+            step = -1
+        elif keyval in (Gdk.KEY_Down, Gdk.KEY_KP_Down):
+            step = 1
+        else:
+            return False
+        visible = [r for r in getattr(self, "_rails", []) if r.get_visible()]
+        if rail not in visible:
+            return False
+        index = visible.index(rail) + step
+        if not 0 <= index < len(visible):
+            return False
+        target = visible[index].focus_memory() or visible[index].first_tile()
+        return bool(target is not None and target.grab_focus())
+
+    def _topbar_keys(self, widget: Gtk.Widget) -> None:
+        """Down out of a top bar enters the rails at a known place.
+
+        Geometric focus movement picked whatever happened to sit under
+        the pressed button — from the "Couldn't reach …" banner's Retry
+        that was a tile partway into some lower rail (field report
+        2026-08-02).
+        """
+        ctrl = Gtk.EventControllerKey()
+        ctrl.connect("key-pressed", self._on_topbar_key)
+        widget.add_controller(ctrl)
+
+    def _on_topbar_key(self, _ctrl, keyval, _keycode, _state) -> bool:
+        if keyval not in (Gdk.KEY_Down, Gdk.KEY_KP_Down):
+            return False
+        tile = self._first_rail_tile()
+        return bool(tile is not None and tile.grab_focus())
+
+    def _first_rail_tile(self) -> Gtk.Widget | None:
+        for rail in getattr(self, "_rails", []):
+            if not rail.get_visible():
+                continue
+            tile = rail.first_tile()
+            if tile is not None:
+                return tile
+        return None
 
     def reload_rails(self) -> None:
         """Re-fetch rail content (e.g. after sign-in)."""
@@ -449,6 +526,9 @@ class HomePage(Adw.NavigationPage):
         # when every rail comes back empty.
         for rail in self._rails:
             rail.connect("notify::visible", self._on_rail_visibility)
+            ctrl = Gtk.EventControllerKey()
+            ctrl.connect("key-pressed", self._on_rail_key, rail)
+            rail.add_controller(ctrl)
         from gi.repository import GLib
         GLib.timeout_add(self._RAIL_LOAD_SETTLE_MS,
                          lambda: (self._maybe_show_empty(), False)[1])

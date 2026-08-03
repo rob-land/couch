@@ -127,6 +127,16 @@ class CouchRail(Gtk.Box):
             tile.connect("activated-item", self._on_tile_activated)
             self._row.append(tile)
 
+    def first_tile(self) -> Gtk.Widget | None:
+        """First real tile in this rail (skips loading skeletons)."""
+        from .tile import CouchTile
+        child = self._row.get_first_child()
+        while child is not None:
+            if isinstance(child, CouchTile):
+                return child
+            child = child.get_next_sibling()
+        return None
+
     def _on_tile_activated(self, _tile, item: MediaItem) -> None:
         self.emit("item-activated", item)
 
@@ -135,12 +145,20 @@ class CouchRail(Gtk.Box):
     #: the rail scrolls (leanback convention).
     PEEK_PX = 120.0
 
+    def focus_memory(self) -> Gtk.Widget | None:
+        """Tile that last had focus in this rail, if it's still here."""
+        tile = getattr(self, "_last_focused", None)
+        if tile is not None and tile.get_parent() is self._row:
+            return tile
+        return None
+
     def align_focus(self, tile: Gtk.Widget) -> None:
         """Leanback alignment for a freshly focused tile (QA
         2026-08-01 findings 1-4): center this rail vertically in the
         page scroller — heading always visible, neighbour rails
         peeking above/below at stable positions — and scroll the row
         so the tile is fully visible with the next card peeking."""
+        self._last_focused = tile
         self._align_rail_vertically()
         self._align_tile_horizontally(tile)
 

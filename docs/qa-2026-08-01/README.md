@@ -151,3 +151,37 @@ and fixes:
 Re-verified: the tour's only remaining no-op keypresses are legitimate
 boundaries (last column of a grid, single-row action bar, Escape on the
 root page), and the home-rails drive still passes unchanged.
+
+---
+
+## Pass 3 — field report follow-up (2026-08-02)
+
+Three symptoms reported from real use, all reproduced headlessly:
+
+15. **"Selection gets stuck, like multiple key presses are happening."**
+    Root cause was the focus watchdog added in finding 5: `grab_focus()`
+    drops focus to None for an instant, the watchdog saw that and
+    restored the *previously* focused tile on the next idle — so every
+    deliberate move raced against a snap-back. It now re-checks at idle
+    time and only restores if focus is still nowhere useful. Two
+    related hardening fixes: a stale alignment (queued by a tile the
+    focus has already left) no longer scrolls its rail, and a
+    `_last_tile` that has left the tree (a rail repopulating drops it)
+    falls back to the first rail tile instead of focusing nothing and
+    deadening the whole UI.
+    Before: the rails drive scored 14/16/20/28 dead keypresses across
+    runs. After: 11, three runs running, every one identical.
+16. **Up/Down between rails stopped working once a rail was scrolled.**
+    Geometric focus movement only considers what is on screen, so a
+    neighbouring rail that had been scrolled along had no candidate at
+    the current horizontal position. Rails now navigate explicitly and
+    remember their own last-focused tile, so Up/Down lands where you
+    left that rail (standard leanback behaviour).
+17. **Down from the "Couldn't reach …" banner landed mid-rail.** Down
+    out of any top bar (action row, sign-in banner, error banner) now
+    goes to the first tile of the first visible rail instead of
+    whatever happened to sit under the pressed button.
+
+The Jellyfin connection failure itself is a server/network condition —
+the banner and its Retry are working as designed; only the focus
+behaviour around it was wrong.

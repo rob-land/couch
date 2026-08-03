@@ -143,6 +143,14 @@ class CouchTile(Gtk.Button):
         self.add_controller(focus_ctrl)
 
     def _kick_rail_scroll(self) -> bool:
+        # Held or fast key presses queue one pending alignment per tile
+        # the focus passed through. A stale one must not run: it would
+        # scroll the rail back toward a tile that no longer has focus,
+        # which reads as the selection sticking or jumping backwards
+        # (field report 2026-08-02).
+        root = self.get_root()
+        if root is not None and root.get_focus() is not self:
+            return False
         # Walk up to find a CouchRail ancestor. Imported lazily to
         # avoid a circular import at module load time.
         from .rail import CouchRail
