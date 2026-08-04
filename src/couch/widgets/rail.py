@@ -22,6 +22,11 @@ log = logging.getLogger(__name__)
 class CouchRail(Gtk.Box):
     __gtype_name__ = "CouchRail"
 
+    #: Vertical slack around the tile row, in px. Must exceed half the
+    #: growth of the CSS focus scale on the tallest tile (5% of ~500px
+    #: => ~13px each side).
+    FOCUS_HEADROOM_PX = 28
+
     __gsignals__ = {
         "item-activated": (GObject.SignalFlags.RUN_FIRST, None, (object,)),
     }
@@ -49,17 +54,23 @@ class CouchRail(Gtk.Box):
         # 2px offset) plus scale(1.05) on the bottom of focused tiles
         # never gets clipped by the scroller.
         scroller.set_min_content_height(
-            380 if orientation == "backdrop" else 500
+            (380 if orientation == "backdrop" else 500)
+            + 2 * self.FOCUS_HEADROOM_PX
         )
         self._scroller = scroller
         self.append(scroller)
 
-        # Padding so the first/last tile's outline + scale(1.05) on
-        # focus has room and isn't clipped by the scroller bounds.
+        # Headroom for the focused tile. `transform: scale()` is a
+        # render-time effect — it reserves no layout space — so a
+        # focused tile grows ~2.5% of its height past its allocation at
+        # top and bottom and the scroller clips it. At TV distances
+        # that ate the ring's bottom edge and the last line of text
+        # (field report 2026-08-03). 14px wasn't enough for a ~500px
+        # poster tile; FOCUS_HEADROOM_PX covers the tallest card.
         self._row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
                             spacing=0)
-        self._row.set_margin_top(14)
-        self._row.set_margin_bottom(14)
+        self._row.set_margin_top(self.FOCUS_HEADROOM_PX)
+        self._row.set_margin_bottom(self.FOCUS_HEADROOM_PX)
         self._row.set_margin_start(24)
         self._row.set_margin_end(24)
         scroller.set_child(self._row)

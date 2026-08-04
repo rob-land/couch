@@ -185,3 +185,37 @@ Three symptoms reported from real use, all reproduced headlessly:
 The Jellyfin connection failure itself is a server/network condition —
 the banner and its Retry are working as designed; only the focus
 behaviour around it was wrong.
+
+---
+
+## Pass 4 — smaller window / HiDPI (2026-08-03)
+
+Two more from real use, both reproduced by running the harness at a
+1330×770 logical output (the earlier passes only ever ran 1920×1080,
+which is why they missed these):
+
+18. **The focused tile's ring bottom and its last line of text were
+    cut off.** `transform: scale(1.05)` is a render-time effect and
+    reserves no layout space, so a focused tile grows ~2.5% of its
+    height past its allocation top and bottom and the rail's scroller
+    clips it. The 14 px of slack around the tile row wasn't enough for
+    a ~500 px poster card — the ring's bottom edge and the year/"30m
+    ago" line disappeared. `CouchRail.FOCUS_HEADROOM_PX` (28) now sizes
+    that slack, and the scroller's minimum height includes it.
+19. **The "Apps" rail was visible but unreachable.** Its placeholder
+    tiles were `set_sensitive(False)`, and an insensitive widget can't
+    take focus, so there was nothing for Down to land on. The tiles are
+    focusable now and say what they are when activated ("Netflix isn't
+    available yet"), Down from the last rail enters the row, Up leaves
+    it for the rail above, and the row scrolls itself into view (the
+    viewport's automatic scroll-to-focus is off because rails position
+    themselves).
+
+**Harness note:** the virtual keyboard must be re-created against the
+*current* compositor. A holder left over from an earlier nested sway
+still passes `pgrep`, so the drive silently sends keys nowhere and
+every frame comes back identical — which reads as "nothing responds"
+or, if you only count identical frames, as a suspiciously perfect
+score. `diffcheck.py` now reports the size of each change so a frozen
+UI and a tiny focus-ring move can't be confused, and the drives always
+rebind the keyboard.

@@ -10,7 +10,7 @@ we surface an Adw.Banner at the top with a one-click jump into Sign In.
 
 from __future__ import annotations
 
-from gi.repository import Adw, Gdk, GObject, Gtk
+from gi.repository import Adw, Gdk, GLib, GObject, Gtk
 
 from .. import input as input_
 from ..aggregator import ContentAggregator
@@ -311,7 +311,10 @@ class HomePage(Adw.NavigationPage):
         if rail not in visible:
             return False
         index = visible.index(rail) + step
-        if not 0 <= index < len(visible):
+        if index >= len(visible):
+            apps = getattr(self, "_apps_first_tile", None)
+            return bool(apps is not None and apps.grab_focus())
+        if index < 0:
             return False
         target = visible[index].focus_memory() or visible[index].first_tile()
         return bool(target is not None and target.grab_focus())
@@ -557,11 +560,20 @@ class HomePage(Adw.NavigationPage):
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         scroller.set_child(row)
 
+        self._apps_first_tile: Gtk.Widget | None = None
         for name, icon in self._APP_PLACEHOLDERS:
             tile = Gtk.Button()
             tile.add_css_class("couch-app-tile")
-            tile.set_sensitive(False)
+            # Insensitive tiles can't take focus, so the whole row was
+            # visible but unreachable by D-pad (field report
+            # 2026-08-03). Keep them focusable and say what's going on
+            # when one is picked.
             tile.set_tooltip_text(f"{name} — coming soon")
+            tile.connect(
+                "clicked",
+                lambda _b, n=name: self.show_toast(
+                    f"{n} isn't available yet."),
+            )
 
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             box.set_halign(Gtk.Align.CENTER)
@@ -581,8 +593,47 @@ class HomePage(Adw.NavigationPage):
             box.append(label)
 
             row.append(tile)
+            if self._apps_first_tile is None:
+                self._apps_first_tile = tile
 
+        # Up out of the apps row goes back to the last rail.
+        ctrl = Gtk.EventControllerKey()
+        ctrl.connect("key-pressed", self._on_apps_key)
+        section.add_controller(ctrl)
+        # Rails scroll themselves into view (CouchRail.align_focus) and
+        # the viewport's automatic scroll-to-focus is off, so this row
+        # needs to ask as well — otherwise focus lands on a tile that
+        # is still below the fold.
+        focus_ctrl = Gtk.EventControllerFocus()
+        focus_ctrl.connect(
+            "enter",
+            lambda *_: GLib.timeout_add(
+                50, lambda: (self._scroll_into_view(section), False)[1]),
+        )
+        section.add_controller(focus_ctrl)
         self._rails_box.append(section)
+
+    def _scroll_into_view(self, widget: Gtk.Widget) -> None:
+        adj = self._scroller.get_vadjustment()
+        if adj is None:
+            return
+        ok, bounds = widget.compute_bounds(
+            self._scroller.get_child() or self._scroller)
+        if not ok:
+            return
+        # compute_bounds is view-relative; shift into content coords.
+        y = bounds.get_y() + adj.get_value()
+        adj.clamp_page(max(0.0, y - 8), y + bounds.get_height() + 8)
+
+    def _on_apps_key(self, _ctrl, keyval, _keycode, _state) -> bool:
+        if keyval not in (Gdk.KEY_Up, Gdk.KEY_KP_Up):
+            return False
+        visible = [r for r in getattr(self, "_rails", []) if r.get_visible()]
+        if not visible:
+            return False
+        last = visible[-1]
+        target = last.focus_memory() or last.first_tile()
+        return bool(target is not None and target.grab_focus())
 
     def _on_watchlist_changed(self, profile_id: str) -> None:
         if profile_id == self._profile.id and self._watchlist_rail is not None:
