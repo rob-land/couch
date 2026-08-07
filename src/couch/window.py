@@ -11,6 +11,8 @@ from .aggregator import ContentAggregator
 from .dialogs.add_source import AddSourceDialog
 from .dialogs.edit_profile import EditProfileDialog
 from .dialogs.pin_entry import PinEntryDialog
+from . import providers
+from .providers import AuthKind
 from .dialogs.sign_in import SignInDialog
 from .models import MediaItem
 from .pages.detail import DetailPage
@@ -295,6 +297,16 @@ class CouchWindow(Adw.ApplicationWindow):
     def _open_sign_in(self, source_id: str) -> None:
         active = self.profiles.active
         if active is None:
+            return
+        cfg = self.sources.config(source_id)
+        if cfg is not None and providers.auth_kind(
+            cfg.provider
+        ) is AuthKind.NONE:
+            # Belt and braces: the UI no longer offers sign-in for
+            # these, and the dialog is Jellyfin-specific, so never let
+            # it be opened against another provider's config.
+            log.debug("sign-in requested for account-less source %s",
+                      source_id)
             return
         dialog = SignInDialog(self.sources, self.profiles, active, source_id)
         cfg = self.sources.config(source_id)

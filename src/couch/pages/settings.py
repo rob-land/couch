@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from gi.repository import Adw, GObject, Gtk
 
-from .. import db, trakt
+from .. import db, providers, trakt
+from ..providers import AuthKind
 from .. import input as input_
 from ..profile import Profile, ProfileManager
 from ..providers import REGISTRY
@@ -391,7 +392,13 @@ class SettingsPage(Adw.NavigationPage):
             url = cfg.config.get("server_url")
             if url:
                 sub_parts.append(url)
-            if self._active is not None:
+            # Providers with no account (plugin feeds like PeerTube via
+            # Grayjay) have nothing to sign in to: reporting them as
+            # "Not signed in" forever and offering a sign-in button was
+            # a dead end, and the button opened Jellyfin's Quick
+            # Connect dialog regardless of provider.
+            signs_in = providers.auth_kind(cfg.provider) is not AuthKind.NONE
+            if self._active is not None and signs_in:
                 creds = self._profiles.credentials_for(
                     self._active.id, cfg.id)
                 if creds and creds.get("access_token"):
@@ -402,7 +409,7 @@ class SettingsPage(Adw.NavigationPage):
             row.set_subtitle(" · ".join(sub_parts))
 
             # Sign-in button when an active profile is missing creds.
-            if self._active is not None:
+            if self._active is not None and signs_in:
                 creds = self._profiles.credentials_for(
                     self._active.id, cfg.id) or {}
                 if not creds.get("access_token"):

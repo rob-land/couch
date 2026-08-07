@@ -28,7 +28,7 @@ from ..models import (
     SourceConfig,
     StreamInfo,
 )
-from .base import MediaProvider, ProviderError
+from .base import AuthKind, MediaProvider, ProviderError
 
 
 class GrayjayProvider(MediaProvider):
@@ -76,6 +76,10 @@ class GrayjayProvider(MediaProvider):
         return self._inner
 
     # -- MediaProvider -----------------------------------------------------
+
+    #: Plugin feeds are public (or the plugin carries its own auth) —
+    #: there is no couch-level account to sign in to.
+    auth_kind = AuthKind.NONE
 
     def get_capabilities(self) -> set[Capability]:
         return {Capability.MOVIES, Capability.SEARCH}

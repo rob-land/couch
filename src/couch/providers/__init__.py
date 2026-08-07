@@ -8,6 +8,7 @@ can offer it in the "Add Source" gallery.
 from __future__ import annotations
 
 from .base import (
+    AuthKind,
     MediaProvider,
     ProviderAuthError,
     ProviderError,
@@ -23,6 +24,17 @@ REGISTRY: dict[str, type[MediaProvider]] = {
 }
 
 
+def auth_kind(provider_id: str) -> AuthKind:
+    """How a source of this provider type signs in.
+
+    Unknown providers are assumed to need a password rather than
+    nothing, so a missing registry entry can't silently hide a
+    sign-in affordance that a user needs.
+    """
+    cls = REGISTRY.get(provider_id)
+    return cls.auth_kind if cls is not None else AuthKind.PASSWORD
+
+
 def make_provider(provider_id: str) -> MediaProvider:
     cls = REGISTRY.get(provider_id)
     if cls is None:
@@ -31,6 +43,8 @@ def make_provider(provider_id: str) -> MediaProvider:
 
 
 __all__ = [
+    "AuthKind",
+    "auth_kind",
     "MediaProvider",
     "ProviderError",
     "ProviderAuthError",

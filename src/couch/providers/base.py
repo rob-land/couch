@@ -5,6 +5,7 @@ couch's existing import sites. See ``suite_providers.aio.base``.
 """
 
 from suite_providers.aio.base import (
+    AuthKind,
     MediaProvider,
     ProviderAuthError,
     ProviderError,
@@ -12,6 +13,7 @@ from suite_providers.aio.base import (
 )
 
 __all__ = [
+    "AuthKind",
     "MediaProvider",
     "ProviderAuthError",
     "ProviderError",

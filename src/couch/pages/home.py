@@ -13,6 +13,8 @@ from __future__ import annotations
 from gi.repository import Adw, Gdk, GLib, GObject, Gtk
 
 from .. import input as input_
+from .. import providers
+from ..providers import AuthKind
 from ..aggregator import ContentAggregator
 from ..models import ContentType, MediaItem
 from ..profile import Profile, ProfileManager
@@ -240,6 +242,8 @@ class HomePage(Adw.NavigationPage):
         unauth_name: str | None = None
         any_signed_in = False
         for cfg in configs:
+            if providers.auth_kind(cfg.provider) is AuthKind.NONE:
+                continue        # nothing to sign in to
             creds = self._profiles.credentials_for(
                 self._profile.id, cfg.id) or {}
             if creds.get("access_token"):
