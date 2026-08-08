@@ -219,3 +219,42 @@ or, if you only count identical frames, as a suspiciously perfect
 score. `diffcheck.py` now reports the size of each change so a frozen
 UI and a tiny focus-ring move can't be confused, and the drives always
 rebind the keyboard.
+
+---
+
+## Pass 5 — multi-source UX (2026-08-08)
+
+Audited the multi-source path against the project's own design
+principles rather than hunting for visual defects. Three gaps, all
+fixed:
+
+20. **"Resume should be sacred" wasn't honoured.** Every tile
+    activation pushed a detail page, so the single most-used action on
+    a TV cost an extra press each time. Continue Watching now plays
+    immediately; Info (remote Info/Menu, `i` on a keyboard) opens the
+    detail page for the focused tile, which is the usual 10-foot split
+    between "play it" and "tell me about it".
+21. **Plugin feeds were filed as movies.** Grayjay declared
+    `Capability.MOVIES`, so PeerTube clips sat in the Movies library
+    next to films. It declares `Capability.FEED` now and each feed
+    source gets its own home rail named after the source, below the
+    library rails.
+22. **The same film on two servers appeared twice, with no choice of
+    source.** Dedup and the "Play from" picker both required a TMDB
+    id, which plenty of home libraries lack. Both now use
+    `MediaItem.match_key` (canonical id, else normalized title+year,
+    movies/shows only), and the picker falls back to a title search
+    filtered by that key.
+
+Also: tiles badged the plugin host, so several Grayjay sources all
+showed a meaningless "G". The badge initials the source now.
+
+**Harness lessons this round** (all cost a wrong "regression"):
+- A section that mis-counts its keypresses poisons every later section
+  — the tour now unwinds to Home between pages, and its detail-page
+  step uses Info since OK on Continue Watching goes to the player.
+- "Up once reaches the header" stopped being true when Up started
+  stepping rail-by-rail; helpers must saturate rather than count.
+- A check script that registers a stub provider must delete its source
+  row afterwards, or the real app can't build a provider for it and
+  comes up blank.
