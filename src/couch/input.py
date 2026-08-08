@@ -65,6 +65,8 @@ _DEFAULT_MAP: dict[int, Action] = {
     Gdk.KEY_Find: Action.SEARCH,
     Gdk.KEY_slash: Action.SEARCH,         # standard "/" shortcut
     Gdk.KEY_Info: Action.INFO,
+    Gdk.KEY_i: Action.INFO,               # keyboards have no Info key
+    Gdk.KEY_Menu: Action.INFO,            # many remotes label it Menu
     Gdk.KEY_F1: Action.HELP,
     Gdk.KEY_question: Action.HELP,        # Shift+/ for "?"
     Gdk.KEY_Help: Action.HELP,

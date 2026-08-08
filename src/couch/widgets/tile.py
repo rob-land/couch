@@ -173,18 +173,26 @@ class CouchTile(Gtk.Button):
 
     def _build_badge(self) -> Gtk.Widget:
         provider_type = self.item.provider_id.split("-", 1)[0]
+        source_name = (self.item.extras or {}).get("source_display_name") or ""
         logo_path = self._PROVIDER_LOGOS.get(provider_type)
         if logo_path:
             try:
                 img = Gtk.Image.new_from_resource(logo_path)
                 img.add_css_class("couch-tile-source-logo")
                 img.set_pixel_size(28)
+                if source_name:
+                    img.set_tooltip_text(source_name)
                 return img
             except Exception:
                 pass
-        # Fallback: text pill with provider-type initial.
-        label = Gtk.Label(label=(provider_type[:1].upper() or "?"))
+        # Fallback pill. Initial the *source* ("PeerTube" -> P), not the
+        # plugin host: several Grayjay sources would otherwise all badge
+        # a meaningless "G" and become indistinguishable on the shelf.
+        label = Gtk.Label(
+            label=((source_name or provider_type)[:1].upper() or "?"))
         label.add_css_class("couch-tile-source-badge")
+        if source_name:
+            label.set_tooltip_text(source_name)
         return label
 
     def _primary_label(self) -> str:

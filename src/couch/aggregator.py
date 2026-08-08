@@ -157,6 +157,33 @@ class ContentAggregator:
         )
         return items[:limit]
 
+    def feed_sources(self, profile: Profile) -> list[tuple[str, str]]:
+        """(source_id, display_name) for sources that publish a feed."""
+        out = []
+        for sid, prov, _creds in self._eligible(profile, Capability.FEED):
+            cfg = self.sources.config(sid)
+            out.append((sid, (cfg.display_name if cfg else None)
+                        or prov.display_name or sid))
+        return out
+
+    async def feed(self, profile: Profile, source_id: str,
+                   limit: int = 24) -> list[MediaItem]:
+        """One source's feed. Kept per-source rather than merged: a
+        feed is the source's own editorial order, and blending several
+        into one rail loses both the ordering and the attribution."""
+        for sid, prov, creds in self._eligible(profile, Capability.FEED):
+            if sid != source_id:
+                continue
+            try:
+                items = await prov.list_library(
+                    ContentType.OTHER, creds, limit=limit)
+            except Exception:
+                log.exception("%s feed failed", sid)
+                self.source_errors[sid] = "feed unavailable"
+                return []
+            return self._apply_kid_filter(profile, items)
+        return []
+
     async def list_library(self, profile: Profile, content_type: ContentType,
                            limit: int = 60) -> list[MediaItem]:
         cap = {

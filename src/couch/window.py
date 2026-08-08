@@ -144,6 +144,7 @@ class CouchWindow(Adw.ApplicationWindow):
         home = HomePage(self.aggregator, self.sources, self.profiles,
                         self.watchlist, profile)
         home.connect("item-activated", self._on_item_activated)
+        home.connect("play-requested", lambda _h, it: self._open_playback(it))
         home.connect("search-requested",
                      lambda *_: self._push_search(profile))
         home.connect("library-requested",

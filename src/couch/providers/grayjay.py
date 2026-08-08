@@ -82,7 +82,9 @@ class GrayjayProvider(MediaProvider):
     auth_kind = AuthKind.NONE
 
     def get_capabilities(self) -> set[Capability]:
-        return {Capability.MOVIES, Capability.SEARCH}
+        # A plugin exposes one flat feed. Claiming MOVIES filed every
+        # PeerTube clip under the Movies library alongside real films.
+        return {Capability.FEED, Capability.SEARCH}
 
     async def authenticate(self, credentials=None) -> AuthStatus:
         try:
@@ -95,8 +97,10 @@ class GrayjayProvider(MediaProvider):
                            credentials=None,
                            max_content_rating_index: int | None = None,
                            limit: int = 60) -> list[MediaItem]:
-        if content_type is not ContentType.MOVIE:
-            return []   # plugins expose one flat feed, not TV hierarchies
+        if content_type is not ContentType.OTHER:
+            # One flat feed, no library hierarchy: only the feed query
+            # (ContentType.OTHER) is meaningful here.
+            return []
         provider = await self._provider()
         return self._retag(await provider.list_library(limit=limit))
 
@@ -133,5 +137,13 @@ class GrayjayProvider(MediaProvider):
         source rather than the plugin's own id."""
         from dataclasses import replace
 
-        return [replace(i, provider_id=self.source_id or self.provider_id)
-                for i in items]
+        name = self.source_display_name or self.display_name
+        out = []
+        for i in items:
+            extras = dict(i.extras or {})
+            # The shelf badges the source, not the plugin host.
+            extras.setdefault("source_display_name", name)
+            out.append(replace(
+                i, provider_id=self.source_id or self.provider_id,
+                extras=extras))
+        return out

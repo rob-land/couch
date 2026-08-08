@@ -28,6 +28,8 @@ class HomePage(Adw.NavigationPage):
 
     __gsignals__ = {
         "item-activated":   (GObject.SignalFlags.RUN_FIRST, None, (object,)),
+        # Continue Watching plays straight away — see _on_resume.
+        "play-requested":   (GObject.SignalFlags.RUN_FIRST, None, (object,)),
         "search-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "library-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "switch-profile-requested":
@@ -293,6 +295,17 @@ class HomePage(Adw.NavigationPage):
                 tile.grab_focus()
         return False
 
+    def _on_resume(self, _rail, item: MediaItem) -> None:
+        """Continue Watching plays immediately.
+
+        "Resume should be sacred": the most-used action on a TV is
+        picking up what you were watching, and a detail page in the way
+        costs an extra press every single time. Everything else on the
+        home screen still goes to the detail page, where choosing is
+        the point.
+        """
+        self.emit("play-requested", item)
+
     def _on_rail_key(self, _ctrl, keyval, _keycode, _state,
                      rail: CouchRail) -> bool:
         """Up/Down moves between rails, landing on each rail's
@@ -426,7 +439,7 @@ class HomePage(Adw.NavigationPage):
             orientation="backdrop",
             loader=lambda: self._agg.continue_watching(self._profile),
         )
-        cw.connect("item-activated", self._forward)
+        cw.connect("item-activated", self._on_resume)
         self._rails_box.append(cw)
         self._rails.append(cw)
 
@@ -528,6 +541,23 @@ class HomePage(Adw.NavigationPage):
             rail.connect("item-activated", self._forward)
             self._rails_box.append(rail)
             self._rails.append(rail)
+
+        # One rail per feed source (Grayjay plugins: PeerTube, Odysee,
+        # …), named after the source. They sit below the library rails:
+        # what you own comes first, then what each source is showing.
+        # Merging them into one rail would lose both each source's
+        # ordering and the attribution.
+        for source_id, name in self._agg.feed_sources(self._profile):
+            feed_rail = CouchRail(
+                name,
+                orientation="poster",
+                loader=lambda sid=source_id: self._agg.feed(
+                    self._profile, sid, limit=24,
+                ),
+            )
+            feed_rail.connect("item-activated", self._forward)
+            self._rails_box.append(feed_rail)
+            self._rails.append(feed_rail)
 
         # Wire visibility tracking so we can flip to the empty state
         # when every rail comes back empty.
@@ -694,6 +724,26 @@ class HomePage(Adw.NavigationPage):
         if action is input_.Action.SEARCH:
             self.emit("search-requested")
             return True
+        if action is input_.Action.INFO:
+            # OK on Continue Watching plays immediately, so Info is how
+            # you reach the detail page for the focused tile — the
+            # usual 10-foot split between "play it" and "tell me about
+            # it". Works on every rail, not just Continue Watching.
+            tile = self._focused_tile()
+            if tile is not None:
+                self.emit("item-activated", tile.item)
+                return True
+            return False
         if action is input_.Action.HOME:
             return True
         return False
+
+    def _focused_tile(self):
+        from ..widgets.tile import CouchTile
+        root = self.get_root()
+        focus = root.get_focus() if root is not None else None
+        while focus is not None:
+            if isinstance(focus, CouchTile):
+                return focus
+            focus = focus.get_parent()
+        return None
