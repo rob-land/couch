@@ -440,13 +440,11 @@ class DetailPage(Adw.NavigationPage):
             return
         root = self.get_root()
         agg = getattr(root, "aggregator", None) if root else None
-        if agg is None or not self._item.canonical_id:
+        if agg is None:
             return
 
         async def _matches():
-            return await agg.all_matches(
-                self._profile, self._item.canonical_id,
-            )
+            return await agg.matches_for(self._profile, self._item)
 
         async_loop.run_async(
             _matches(),

@@ -504,6 +504,47 @@ class ContentAggregator:
         )
         return items[:limit]
 
+    async def matches_for(self, profile: Profile,
+                          item: MediaItem) -> list[MediaItem]:
+        """Every source's copy of ``item``.
+
+        Prefers the canonical id, and falls back to a title search
+        filtered by ``match_key`` so libraries without TMDB ids still
+        get a choice of source instead of silently playing whichever
+        copy the dedup happened to keep.
+        """
+        if item.canonical_id:
+            found = await self.all_matches(profile, item.canonical_id)
+            if found:
+                return found
+
+        import asyncio
+        wanted = item.match_key
+        eligible = self._eligible(profile, Capability.SEARCH)
+        if not eligible or not item.title:
+            return []
+
+        async def _search(sid, prov, creds):
+            try:
+                hits = await prov.search(item.title, creds)
+            except Exception:
+                return []
+            return [h for h in hits if h.match_key == wanted]
+
+        results = await asyncio.gather(
+            *[_search(sid, prov, creds) for sid, prov, creds in eligible],
+        )
+        # One per source, original first so the picker's default is the
+        # copy the user actually opened.
+        out: list[MediaItem] = [item]
+        seen = {item.provider_id}
+        for hits in results:
+            for hit in hits:
+                if hit.provider_id not in seen:
+                    seen.add(hit.provider_id)
+                    out.append(hit)
+        return out if len(out) > 1 else []
+
     async def all_matches(self, profile: Profile,
                           canonical_id: str) -> list[MediaItem]:
         """Return every local source's match for ``canonical_id``.
