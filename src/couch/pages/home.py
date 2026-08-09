@@ -44,13 +44,15 @@ class HomePage(Adw.NavigationPage):
                  sources: SourceManager,
                  profiles: ProfileManager,
                  watchlist: WatchlistStore,
-                 profile: Profile) -> None:
+                 profile: Profile,
+                 subscriptions=None) -> None:
         super().__init__(title=profile.name or "Home")
         self._agg = aggregator
         self._sources = sources
         self._profiles = profiles
         self._watchlist = watchlist
         self._profile = profile
+        self._subscriptions = subscriptions
 
         self._toasts = Adw.ToastOverlay()
         self.set_child(self._toasts)
@@ -468,6 +470,32 @@ class HomePage(Adw.NavigationPage):
         cw.connect("item-activated", self._on_resume)
         self._rails_box.append(cw)
         self._rails.append(cw)
+
+        # The rail that justifies subscriptions: one merged, newest-first
+        # shelf across every plugin source, because you follow creators
+        # rather than sources (docs/subscriptions.md).
+        async def _load_subscriptions():
+            subs = self._subscriptions.list(self._profile.id)
+            if not subs:
+                return []
+            return await self._agg.subscription_feed(
+                self._profile, subs, limit=24)
+
+        if self._subscriptions is not None:
+            self._subs_rail = CouchRail(
+                "New from your subscriptions",
+                orientation="backdrop",
+                loader=_load_subscriptions,
+            )
+            self._subs_rail.connect("item-activated", self._forward)
+            self._rails_box.append(self._subs_rail)
+            self._rails.append(self._subs_rail)
+            self._subscriptions.connect(
+                "subscriptions-changed",
+                lambda _s, pid: (self._subs_rail.reload()
+                                 if pid == self._profile.id else None))
+        else:
+            self._subs_rail = None
 
         async def _load_watchlist():
             return self._watchlist.list(self._profile.id)

@@ -55,6 +55,8 @@ class ContentAggregator:
         # raises ProviderError. Cleared on the next successful query
         # for that source. Home polls this to render the error banner.
         self.source_errors: dict[str, str] = {}
+        #: channel key -> (fetched_at, items)
+        self._subscription_cache: dict = {}
         #: source_id -> "auth" | "unreachable"; drives which recovery
         #: the shell offers.
         self.source_error_kinds: dict[str, str] = {}
@@ -170,6 +172,54 @@ class ContentAggregator:
         )
         return items[:limit]
 
+    #: How long a channel's fetched items stay fresh. A household with
+    #: fifty subscriptions must not fan out fifty plugin calls every
+    #: time Home appears (docs/subscriptions.md).
+    SUBSCRIPTION_TTL_S = 15 * 60
+    #: Concurrent channel fetches, so one slow plugin can't stall the
+    #: rest of the feed.
+    SUBSCRIPTION_FANOUT = 6
+
+    async def subscription_feed(self, profile: Profile, channels,
+                                limit: int = 24,
+                                force: bool = False) -> list[MediaItem]:
+        """Newest items across every followed creator, merged.
+
+        You follow people, not sources, so this is one rail rather than
+        one per source. Results are cached per channel; a stale channel
+        is refetched, a fresh one is served from memory.
+        """
+        import asyncio
+        import time
+
+        cache = self._subscription_cache
+        now = time.monotonic()
+        sem = asyncio.Semaphore(self.SUBSCRIPTION_FANOUT)
+
+        async def _one(channel):
+            hit = cache.get(channel.key)
+            if hit and not force and now - hit[0] < self.SUBSCRIPTION_TTL_S:
+                return hit[1]
+            prov = self.sources.provider(channel.source_id)
+            fetch = getattr(prov, "get_channel_contents", None)
+            if prov is None or fetch is None or not channel.url:
+                return []
+            async with sem:
+                try:
+                    items = await fetch(channel.url, limit=limit)
+                except Exception:
+                    log.warning("subscription fetch failed for %s",
+                                channel.name)
+                    # Serve whatever we had rather than blanking the rail.
+                    return hit[1] if hit else []
+            cache[channel.key] = (now, items)
+            return items
+
+        batches = await asyncio.gather(*[_one(c) for c in channels])
+        merged = [item for batch in batches for item in batch]
+        merged = self._apply_kid_filter(profile, merged)
+        return _dedup(merged)[:limit]
+
     def feed_sources(self, profile: Profile) -> list[tuple[str, str]]:
         """(source_id, display_name) for sources that publish a feed."""
         out = []
@@ -189,7 +239,7 @@ class ContentAggregator:
                 continue
             try:
                 items = await prov.list_library(
-                    ContentType.OTHER, creds, limit=limit)
+                    ContentType.VIDEO, creds, limit=limit)
             except Exception:
                 log.exception("%s feed failed", sid)
                 self.source_errors[sid] = "feed unavailable"

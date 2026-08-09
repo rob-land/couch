@@ -15,6 +15,7 @@ from .. import async_loop, metadata
 from .. import input as input_
 from ..models import ContentType, MediaItem
 from ..profile import Profile, ProfileManager
+from ..subscriptions import channel_from_item
 from ..source_manager import SourceManager
 from ..watchlist import WatchlistStore
 from ..widgets import image_loader
@@ -65,13 +66,15 @@ class DetailPage(Adw.NavigationPage):
                  sources: SourceManager,
                  profiles: ProfileManager,
                  watchlist: WatchlistStore,
-                 profile: Profile) -> None:
+                 profile: Profile,
+                 subscriptions=None) -> None:
         super().__init__(title=item.title)
         self._item = item
         self._sources = sources
         self._profiles = profiles
         self._watchlist = watchlist
         self._profile = profile
+        self._subscriptions = subscriptions
 
         # ToastOverlay wraps the toolbar so add/remove watchlist
         # actions can surface a transient confirmation.
@@ -265,6 +268,18 @@ class DetailPage(Adw.NavigationPage):
         self._trailer_btn.bind_property(
             "sensitive", _trailer_cell, "visible",
             GObject.BindingFlags.SYNC_CREATE)
+
+        # Following a creator belongs where you meet their work, not in
+        # a separate "add subscription" mode (docs/subscriptions.md).
+        self._subscribe_btn: Gtk.Button | None = None
+        self._channel = channel_from_item(item)
+        if self._channel is not None and self._subscriptions is not None:
+            self._subscribe_btn = Gtk.Button()
+            self._subscribe_btn.add_css_class("pill")
+            self._subscribe_btn.connect(
+                "clicked", lambda *_: self._toggle_subscription())
+            actions.append(self._subscribe_btn)
+            self._refresh_subscribe_btn()
 
         self._watched_btn = Gtk.Button()
         self._watched_btn.add_css_class("pill")
@@ -657,6 +672,27 @@ class DetailPage(Adw.NavigationPage):
             tile.connect("activated-item",
                          lambda _t, it: self.emit("item-activated", it))
             self._episode_row.append(tile)
+
+    def _refresh_subscribe_btn(self) -> None:
+        if self._subscribe_btn is None or self._channel is None:
+            return
+        subscribed = self._subscriptions.is_subscribed(
+            self._profile.id, self._channel)
+        # Label states what you'd get, not what you have: "Subscribed"
+        # alone reads as a disabled button on a TV.
+        self._subscribe_btn.set_label(
+            f"Following {self._channel.name}" if subscribed
+            else f"Follow {self._channel.name}")
+
+    def _toggle_subscription(self) -> None:
+        if self._channel is None or self._subscriptions is None:
+            return
+        now = self._subscriptions.toggle(self._profile.id, self._channel)
+        self._refresh_subscribe_btn()
+        self._toasts.add_toast(Adw.Toast(
+            title=(f"Following {self._channel.name}" if now
+                   else f"Unfollowed {self._channel.name}"),
+            timeout=3))
 
     def _on_action(self, action: input_.Action) -> bool:
         # PLAY_PAUSE always plays. OK only plays when focus didn't

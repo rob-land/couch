@@ -25,6 +25,7 @@ from .pages.settings import SettingsPage
 from .pages.setup import SetupPage
 from .profile import Profile, ProfileManager
 from .source_manager import SourceManager
+from .subscriptions import SubscriptionStore
 from .watchlist import WatchlistStore
 
 log = logging.getLogger(__name__)
@@ -49,6 +50,7 @@ class CouchWindow(Adw.ApplicationWindow):
         # Initialize state.
         db.init()
         self.profiles = ProfileManager()
+        self.subscriptions = SubscriptionStore()
         self.sources = SourceManager()
         self.aggregator = ContentAggregator(self.sources, self.profiles)
         self.watchlist = WatchlistStore()
@@ -142,7 +144,8 @@ class CouchWindow(Adw.ApplicationWindow):
 
     def _push_home(self, profile: Profile) -> None:
         home = HomePage(self.aggregator, self.sources, self.profiles,
-                        self.watchlist, profile)
+                        self.watchlist, profile,
+                        subscriptions=self.subscriptions)
         home.connect("item-activated", self._on_item_activated)
         home.connect("play-requested", lambda _h, it: self._open_playback(it))
         home.connect("search-requested",
@@ -201,7 +204,8 @@ class CouchWindow(Adw.ApplicationWindow):
         if self._home_page is not None:
             self._home_scroll = self._home_page.save_scroll()
         page = DetailPage(item, self.sources, self.profiles,
-                          self.watchlist, active)
+                          self.watchlist, active,
+                          subscriptions=self.subscriptions)
         page.connect("play-requested",
                      lambda _p, it: self._open_playback(it))
         page.connect("item-activated",

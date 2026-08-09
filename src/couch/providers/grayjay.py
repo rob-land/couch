@@ -97,9 +97,9 @@ class GrayjayProvider(MediaProvider):
                            credentials=None,
                            max_content_rating_index: int | None = None,
                            limit: int = 60) -> list[MediaItem]:
-        if content_type is not ContentType.OTHER:
+        if content_type is not ContentType.VIDEO:
             # One flat feed, no library hierarchy: only the feed query
-            # (ContentType.OTHER) is meaningful here.
+            # is meaningful here.
             return []
         provider = await self._provider()
         return self._retag(await provider.list_library(limit=limit))
@@ -114,6 +114,17 @@ class GrayjayProvider(MediaProvider):
                                     max_content_rating_index: int | None = None,
                                     limit: int = 12) -> list[MediaItem]:
         return []   # plugins hold no watch state; couch's DB does
+
+    async def get_channel_contents(self, channel_url: str,
+                                   limit: int = 24) -> list[MediaItem]:
+        provider = await self._provider()
+        return self._retag(
+            await provider.get_channel_contents(channel_url, limit=limit))
+
+    async def search_channels(self, query: str,
+                              limit: int = 24) -> list[dict]:
+        provider = await self._provider()
+        return await provider.search_channels(query, limit=limit)
 
     async def get_stream_url(self, item: MediaItem,
                              credentials=None) -> StreamInfo:

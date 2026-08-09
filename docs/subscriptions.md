@@ -93,14 +93,26 @@ two instances is genuinely two channels, and URLs change.
 
 ## What's built vs. what's next
 
-Built: schema, `SubscriptionStore` (subscribe / unsubscribe /
-is_subscribed / list, with a `subscriptions-changed` signal), and the
-`Channel` value type.
+Built:
+
+- Schema, `Channel`, and `SubscriptionStore` (subscribe / unsubscribe /
+  toggle / is_subscribed / list, with a `subscriptions-changed` signal).
+- `channel_from_item`, backed by the creator identity the Grayjay
+  provider now attaches to every item.
+- **Follow control on the detail page** of any plugin item — the
+  primary path. Library items don't get one.
+- **`get_channel_contents` / `search_channels`** on the Grayjay
+  provider. A plugin that implements neither yields nothing rather
+  than raising, so one uncooperative source can't break a merged feed.
+- **"New from your subscriptions"** on Home: merged, newest first,
+  cached per channel with the TTL and bounded fan-out above, and it
+  reloads itself when you follow or unfollow someone. A channel whose
+  fetch fails serves its last result instead of blanking the rail.
 
 Next, in order:
-1. Channel row + Subscribe toggle on the detail page of plugin items
-   (uses `author`; no plugin work needed).
-2. `get_channel_contents` on the Grayjay provider, then the
-   "New from your subscriptions" home rail with the cache above.
-3. Channel page, then the Library Channels tab.
-4. `search_channels`, then the Search Channels chip.
+1. Channel page (avatar, Follow toggle, recent videos), reachable from
+   the creator's name on a video.
+2. Library **Channels** tab listing followed creators.
+3. Search **Channels** chip on top of `search_channels`.
+4. Persist the feed cache across restarts — it is in-memory today, so
+   the first Home after launch still fans out.

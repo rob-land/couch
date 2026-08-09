@@ -222,6 +222,10 @@ class CouchTile(Gtk.Button):
             return base
         if rel:
             return rel
+        if item.content_type is ContentType.VIDEO:
+            # Feed clips have no year and no useful runtime; who made it
+            # is the thing that helps you choose.
+            return (item.extras or {}).get("author") or ""
         if item.year:
             return str(item.year)
         if item.content_type is ContentType.MUSIC_ALBUM:
