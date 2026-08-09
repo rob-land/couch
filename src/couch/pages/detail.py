@@ -323,6 +323,38 @@ class DetailPage(Adw.NavigationPage):
         )
         similar_section.append(similar_rail)
 
+        # More from this creator (plugin items only). Seeing someone
+        # else's work is the reason you'd follow them, so it belongs
+        # next to the Follow control rather than behind another screen.
+        if self._channel is not None and self._channel.url:
+            channel = self._channel
+
+            async def _load_channel():
+                prov = self._sources.provider(channel.source_id)
+                fetch = getattr(prov, "get_channel_contents", None)
+                if fetch is None:
+                    return []
+                items = await fetch(channel.url, limit=24)
+                # Drop the video we're already looking at.
+                return [i for i in items if i.key != self._item.key]
+
+            creator_section = Gtk.Box(
+                orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            creator_section.set_margin_start(48)
+            creator_section.set_margin_end(48)
+            creator_section.set_margin_top(24)
+            outer.append(creator_section)
+            creator_rail = CouchRail(
+                f"More from {channel.name}",
+                orientation="backdrop",
+                loader=_load_channel,
+            )
+            creator_rail.connect(
+                "item-activated",
+                lambda _r, it: self.emit("item-activated", it),
+            )
+            creator_section.append(creator_rail)
+
         # Episode rail (TV shows only).
         if item.content_type is ContentType.SHOW:
             self._episodes_section = Gtk.Box(

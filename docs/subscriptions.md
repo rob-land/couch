@@ -104,15 +104,18 @@ Built:
 - **`get_channel_contents` / `search_channels`** on the Grayjay
   provider. A plugin that implements neither yields nothing rather
   than raising, so one uncooperative source can't break a merged feed.
+- **"More from <creator>"** on the detail page of a plugin item —
+  seeing someone else's work is the reason you'd follow them, so it
+  sits next to the Follow control rather than behind another screen.
 - **"New from your subscriptions"** on Home: merged, newest first,
   cached per channel with the TTL and bounded fan-out above, and it
   reloads itself when you follow or unfollow someone. A channel whose
   fetch fails serves its last result instead of blanking the rail.
 
 Next, in order:
-1. Channel page (avatar, Follow toggle, recent videos), reachable from
-   the creator's name on a video.
-2. Library **Channels** tab listing followed creators.
-3. Search **Channels** chip on top of `search_channels`.
-4. Persist the feed cache across restarts — it is in-memory today, so
+1. Library **Channels** tab listing followed creators — the management
+   surface. (A dedicated channel page is now less urgent: the detail
+   page's "More from" rail already covers browsing a creator.)
+2. Search **Channels** chip on top of `search_channels`.
+3. Persist the feed cache across restarts — it is in-memory today, so
    the first Home after launch still fans out.
