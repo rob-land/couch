@@ -200,9 +200,14 @@ class ContentAggregator:
             hit = cache.get(channel.key)
             if hit and not force and now - hit[0] < self.SUBSCRIPTION_TTL_S:
                 return hit[1]
-            prov = self.sources.provider(channel.source_id)
+            try:
+                prov = self.sources.provider(channel.source_id)
+            except KeyError:
+                # Source removed since you followed them; the row stays
+                # so re-adding the source restores the subscription.
+                return []
             fetch = getattr(prov, "get_channel_contents", None)
-            if prov is None or fetch is None or not channel.url:
+            if fetch is None or not channel.url:
                 return []
             async with sem:
                 try:

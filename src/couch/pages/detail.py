@@ -330,7 +330,10 @@ class DetailPage(Adw.NavigationPage):
             channel = self._channel
 
             async def _load_channel():
-                prov = self._sources.provider(channel.source_id)
+                try:
+                    prov = self._sources.provider(channel.source_id)
+                except KeyError:
+                    return []
                 fetch = getattr(prov, "get_channel_contents", None)
                 if fetch is None:
                     return []
