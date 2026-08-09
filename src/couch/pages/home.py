@@ -128,8 +128,11 @@ class HomePage(Adw.NavigationPage):
         self._error_banner = Adw.Banner()
         self._error_banner.set_revealed(False)
         self._error_banner.set_button_label("Retry")
+        #: ("retry", None) or ("sign-in", source_id) — set by
+        #: _maybe_show_empty when it picks the banner's message.
+        self._error_banner_action: tuple[str, str | None] = ("retry", None)
         self._error_banner.connect(
-            "button-clicked", lambda *_: self.reload_rails(),
+            "button-clicked", self._on_error_banner_clicked,
         )
         toolbar.add_top_bar(self._error_banner)
         self._topbar_keys(self._banner)
@@ -388,6 +391,13 @@ class HomePage(Adw.NavigationPage):
             return False
         GLib.timeout_add(100, _apply)
 
+    def _on_error_banner_clicked(self, _banner) -> None:
+        action, source_id = self._error_banner_action
+        if action == "sign-in" and source_id:
+            self.emit("sign-in-requested", source_id)
+        else:
+            self.reload_rails()
+
     def _maybe_show_empty(self) -> None:
         # Rails hide themselves when empty; if every rail is invisible,
         # the user is staring at a blank page — show an Adw.StatusPage
@@ -398,14 +408,30 @@ class HomePage(Adw.NavigationPage):
         )
         # Surface any source errors collected during the rail loaders.
         errs = getattr(self._agg, "source_errors", {}) or {}
-        if errs:
-            names = []
-            for sid, _msg in errs.items():
-                cfg = self._sources.config(sid)
-                names.append(cfg.display_name if cfg else sid)
+        kinds = getattr(self._agg, "source_error_kinds", {}) or {}
+
+        def _name(sid: str) -> str:
+            cfg = self._sources.config(sid)
+            return cfg.display_name if cfg else sid
+
+        # A rejected token is not an unreachable server. Saying
+        # "Couldn't reach X" sends the user to check their network and
+        # hammer a Retry that can never succeed; what they need is to
+        # sign in again.
+        expired = [sid for sid in errs if kinds.get(sid) == "auth"]
+        unreachable = [sid for sid in errs if kinds.get(sid) != "auth"]
+        if expired:
+            names = ", ".join(_name(sid) for sid in expired)
             self._error_banner.set_title(
-                "Couldn't reach " + ", ".join(names),
-            )
+                f"{names} needs you to sign in again")
+            self._error_banner.set_button_label("Sign in")
+            self._error_banner_action = ("sign-in", expired[0])
+            self._error_banner.set_revealed(True)
+        elif unreachable:
+            names = ", ".join(_name(sid) for sid in unreachable)
+            self._error_banner.set_title("Couldn't reach " + names)
+            self._error_banner.set_button_label("Retry")
+            self._error_banner_action = ("retry", None)
             self._error_banner.set_revealed(True)
         else:
             self._error_banner.set_revealed(False)

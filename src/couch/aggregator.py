@@ -15,7 +15,7 @@ from typing import Any
 
 from .models import Capability, ContentType, MediaItem
 from .profile import Profile, ProfileManager
-from .providers import MediaProvider, ProviderError
+from .providers import MediaProvider, ProviderAuthError, ProviderError
 from .source_manager import SourceManager
 
 log = logging.getLogger(__name__)
@@ -55,6 +55,9 @@ class ContentAggregator:
         # raises ProviderError. Cleared on the next successful query
         # for that source. Home polls this to render the error banner.
         self.source_errors: dict[str, str] = {}
+        #: source_id -> "auth" | "unreachable"; drives which recovery
+        #: the shell offers.
+        self.source_error_kinds: dict[str, str] = {}
 
     # ------------------------------------------------------------------
     # filters
@@ -113,14 +116,24 @@ class ContentAggregator:
                 result = await per_source(prov, creds)
                 # Clear sticky error on first success.
                 self.source_errors.pop(sid, None)
+                self.source_error_kinds.pop(sid, None)
                 return result
+            except ProviderAuthError as exc:
+                # Rejected credentials are not a connectivity problem:
+                # retrying forever won't help, signing in again will.
+                log.warning("%s rejected our credentials: %s", sid, exc)
+                self.source_errors[sid] = str(exc) or "sign-in expired"
+                self.source_error_kinds[sid] = "auth"
+                return []
             except ProviderError as exc:
                 log.exception(f"{sid} query failed")
                 self.source_errors[sid] = str(exc) or type(exc).__name__
+                self.source_error_kinds[sid] = "unreachable"
                 return []
             except Exception as exc:  # pragma: no cover
                 log.exception(f"{sid} query crashed")
                 self.source_errors[sid] = str(exc) or type(exc).__name__
+                self.source_error_kinds[sid] = "unreachable"
                 return []
 
         results = await asyncio.gather(
