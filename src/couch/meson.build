@@ -33,6 +33,7 @@ python.install_sources(
     'profile.py',
     'source_manager.py',
     'trakt.py',
+    'subscriptions.py',
     'watchlist.py',
   ),
   subdir: meson.project_name(),

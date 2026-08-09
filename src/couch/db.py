@@ -122,6 +122,25 @@ CREATE TABLE IF NOT EXISTS external_credentials (
     FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
 );
 
+-- Followed creators on plugin sources (YouTube/PeerTube/Odysee...).
+-- Per-profile: a kid profile keeps its own list. Keyed by
+-- (source, channel) not URL — the same creator on two instances is
+-- genuinely two channels, and URLs change. See docs/subscriptions.md.
+CREATE TABLE IF NOT EXISTS subscriptions (
+    profile_id TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    channel_name TEXT NOT NULL,
+    channel_url TEXT,
+    thumbnail_url TEXT,
+    added_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (profile_id, source_id, channel_id),
+    FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS subscriptions_recent
+    ON subscriptions(profile_id, added_at DESC);
+
 -- Cache of TMDB enrichment so detail-page revisits don't re-fetch.
 CREATE TABLE IF NOT EXISTS tmdb_cache (
     key TEXT PRIMARY KEY,        -- "tmdb:12345" / "tvdb:999" / "imdb:tt123"
