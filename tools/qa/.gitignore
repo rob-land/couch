@@ -1,0 +1,14 @@
+# Everything these scripts generate: scratch XDG dirs, captured frames,
+# contact sheets, logs, pids, and the nested display name.
+xdg/
+frames/
+frames3/
+small/
+resume/
+auth/
+banner/
+sources/
+*.png
+*.log
+*.pid
+nest
