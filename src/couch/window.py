@@ -58,6 +58,7 @@ class CouchWindow(Adw.ApplicationWindow):
         # Top-level navigation view holds all pages.
         self.nav = Adw.NavigationView()
         self.set_content(self.nav)
+        self.nav.connect("popped", self._on_page_popped)
 
         # Track the active home page so we can poke it after a sign-in.
         self._home_page: HomePage | None = None
@@ -220,30 +221,42 @@ class CouchWindow(Adw.ApplicationWindow):
             self._home_page.restore_scroll(scroll)
             self._home_scroll = None
 
-    def _open_playback(self, item: MediaItem) -> None:
+    def _open_playback(self, item: MediaItem,
+                       sleep_deadline: float | None = None) -> None:
         active = self.profiles.active
         if active is None:
             return
-        page = PlaybackPage(item, self.sources, self.profiles, active)
+        page = PlaybackPage(item, self.sources, self.profiles, active,
+                            sleep_deadline=sleep_deadline)
         page.connect("exit-playback", self._exit_playback)
         page.connect("play-next", self._on_play_next)
+        page.connect("progress-saved", self._on_progress_saved)
         self.nav.push(page)
 
-    def _on_play_next(self, _page, next_item: MediaItem) -> None:
+    def _on_play_next(self, page, next_item: MediaItem) -> None:
         # Pop the finished playback page off the nav stack and push a
-        # fresh one for the next episode. Reload home rails first so
-        # Continue Watching reflects the just-finished item.
+        # fresh one for the next episode.
         self.nav.pop()
-        if self._home_page is not None:
-            self._home_page.reload_rails()
-        self._open_playback(next_item)
+        self._open_playback(next_item, sleep_deadline=page.sleep_deadline)
 
     def _exit_playback(self, _page) -> None:
         self.nav.pop()
-        # Continue Watching / Up Next reflect new progress; reload so
-        # the user sees where they left off without manual refresh.
+
+    def _on_page_popped(self, _nav, page: Adw.NavigationPage) -> None:
+        # The navigation view can pop by itself (mouse back button,
+        # swipe); without this the player would keep running unseen.
+        if isinstance(page, PlaybackPage):
+            page.shutdown()
+
+    def _on_progress_saved(self, _page) -> None:
+        # Continue Watching / Up Next reflect new progress. Wait for
+        # the provider to have it: reloading straight after the pop
+        # raced the final report and could show the old position.
         if self._home_page is not None:
             self._home_page.reload_rails()
+        visible = self.nav.get_visible_page()
+        if isinstance(visible, DetailPage):
+            visible.refresh_progress()
 
     def _switch_profile(self) -> None:
         self.profiles.clear_active()

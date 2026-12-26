@@ -40,6 +40,9 @@ class PlaybackPage(
     __gsignals__ = {
         "exit-playback": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "play-next": (GObject.SignalFlags.RUN_FIRST, None, (object,)),
+        # The final position has reached the provider (or failed to);
+        # anything showing resume state can re-read it now.
+        "progress-saved": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
     OSD_TIMEOUT_MS = 3500
@@ -48,7 +51,8 @@ class PlaybackPage(
     def __init__(self, item: MediaItem,
                  sources: SourceManager,
                  profiles: ProfileManager,
-                 profile: Profile) -> None:
+                 profile: Profile,
+                 sleep_deadline: float | None = None) -> None:
         super().__init__(title="Playing")
         self._item = item
         self._sources = sources
@@ -60,6 +64,15 @@ class PlaybackPage(
         self._progress_timer: int = 0
         self._sleep_timer: int = 0
         self._sleep_at_monotonic: float | None = None
+        self._sleep_at_end: bool = False
+        self._autoplay_timer: int = 0
+        self._autoplay_overlay: Gtk.Widget | None = None
+        # Set once by shutdown(). Async results and callbacks queued
+        # from mpv's thread check it: they can land after we've gone.
+        self._closed: bool = False
+        self._eof_handled: bool = False
+        self._load_failed: bool = False
+        self._has_played: bool = False
         self._auto_paused: bool = False
         self._duration: float | None = None
         self._position: float = 0.0
@@ -145,10 +158,13 @@ class PlaybackPage(
         # Kick off stream resolution + mpv embed once we're realized.
         self.connect("showing", lambda *_: self._start())
 
-        # Pause when the kiosk window loses focus (alt-tab, system
-        # notification, etc.); resume only if we were the ones who
-        # paused. User-initiated pause stays paused on refocus.
-        self.connect("map", lambda *_: self._wire_focus_handler())
+        if sleep_deadline is not None:
+            self._arm_sleep(sleep_deadline)
+
+    @property
+    def sleep_deadline(self) -> float | None:
+        """When the sleep timer fires (monotonic), or None."""
+        return self._sleep_at_monotonic
 
     # ── mpv lifecycle ──
     def _start(self) -> None:
@@ -171,13 +187,16 @@ class PlaybackPage(
         async_loop.run_async(
             _go(),
             on_result=self._on_stream,
-            on_error=lambda exc: (
-                log.exception("playback: get_stream_url failed"),
-                self._show_message(f"Couldn't start playback: {exc}"),
-            ),
+            on_error=self._on_stream_error,
         )
 
+    def _on_stream_error(self, exc: BaseException) -> None:
+        if not self._closed:
+            self._show_message(f"Couldn't start playback: {exc}")
+
     def _on_stream(self, stream: StreamInfo) -> None:
+        if self._closed:
+            return  # backed out while the URL was resolving
         log.debug("playback: got stream url=%s start_offset=%s",
                   stream.url, stream.start_offset)
         self._stream = stream
@@ -245,6 +264,10 @@ class PlaybackPage(
             hwdec="auto-safe",
             config=False,
             terminal=False,
+            # Without this mpv unloads the file at the end and
+            # eof-reached never becomes true, so nothing would tell us
+            # to auto-play the next episode or leave the page.
+            keep_open="yes",
         )
         # vo=libmpv hands frames to our render context instead of
         # opening a window. `_embedded` is decided after mpv exists,
@@ -290,15 +313,7 @@ class PlaybackPage(
         # reason='error'; surface that as an in-app message instead
         # of leaving the user on the loading spinner.
         try:
-            @self._mpv.event_callback("end-file")
-            def _on_end_file(event):
-                data = getattr(event, "data", None) or {}
-                reason = (data.get("reason") if isinstance(data, dict)
-                          else getattr(data, "reason", None))
-                if reason == "error":
-                    err = (data.get("file_error") if isinstance(data, dict)
-                           else getattr(data, "file_error", "")) or ""
-                    GLib.idle_add(self._on_load_failed, str(err))
+            self._mpv.event_callback("end-file")(self._on_end_file)
         except Exception:
             log.exception("mpv end-file handler failed")
 
@@ -338,55 +353,51 @@ class PlaybackPage(
         self._show_osd()
         return True
 
-    # ── Focus handling ──
-    def _wire_focus_handler(self) -> None:
-        win = self.get_root()
-        if not isinstance(win, Gtk.Window):
-            return
-        win.connect("notify::is-active", self._on_window_focus)
-
-    def _on_window_focus(self, win, _pspec) -> None:
-        """Kept as a hook, deliberately inert.
-
-        This used to pause whenever couch lost focus — a workaround from
-        when mpv drew into its own toplevel: that window took focus away
-        from the shell, so playback appeared to stop unless couch itself
-        was focused. Now that video renders inside our own window
-        (_render.py), losing focus to another app is no reason to pause;
-        a media player should keep playing.
-        """
-        return
-
     # ── Exit + error surfacing ──
     def _exit(self) -> None:
-        if self._mpv is not None:
-            # Final progress flush.
-            self._maybe_report_progress()
-            # Free the render context before terminating mpv: it holds
-            # GL resources belonging to the context mpv is about to
-            # drop, and tearing down in the other order can crash.
-            self._renderer.close()
-            try:
-                self._mpv.terminate()
-            except Exception:
-                log.exception("mpv terminate failed")
-            self._mpv = None
-        if self._osd_timer:
-            GLib.source_remove(self._osd_timer)
-            self._osd_timer = 0
-        if self._progress_timer:
-            GLib.source_remove(self._progress_timer)
-            self._progress_timer = 0
-        if self._sleep_timer:
-            GLib.source_remove(self._sleep_timer)
-            self._sleep_timer = 0
+        if self._closed:
+            return
+        self.shutdown()
+        self.emit("exit-playback")
+
+    def shutdown(self) -> None:
+        """Stop the player and every timer. Safe to call repeatedly.
+
+        Every way out of the page ends here: Back, auto-play, the sleep
+        timer, and the navigation view popping us by itself.
+        """
+        if self._closed:
+            return
+        self._closed = True
+        for name in ("_osd_timer", "_clock_timer", "_volume_timer",
+                     "_progress_timer", "_sleep_timer", "_autoplay_timer"):
+            source = getattr(self, name)
+            if source:
+                GLib.source_remove(source)
+                setattr(self, name, 0)
+
+        self._store_progress_on_item()
+        if not self._report_progress(
+                on_done=lambda: self.emit("progress-saved")):
+            async_loop.call_on_main(lambda: self.emit("progress-saved"))
+
+        if self._mpv is None:
+            return
+        # Free the render context before terminating mpv: it holds
+        # GL resources belonging to the context mpv is about to
+        # drop, and tearing down in the other order can crash.
+        self._renderer.close()
+        try:
+            self._mpv.terminate()
+        except Exception:
+            log.exception("mpv terminate failed")
+        self._mpv = None
         # Final scrobble so Trakt knows we stopped here.
         async_loop.run_async(
             trakt.scrobble_stop(self._profile.id, self._item,
                                 self._progress_percent()),
             on_error=lambda *_: None,
         )
-        self.emit("exit-playback")
 
     def _show_message(self, message: str) -> None:
         # Empty the video holder, drop a nice big message in the middle.
@@ -409,6 +420,13 @@ class PlaybackPage(
         if action is input_.Action.BACK or action is input_.Action.HOME:
             self._exit()
             return True
+        if self._autoplay_overlay is not None:
+            # Countdown showing: arrows and OK belong to its buttons,
+            # and there's nothing left to seek or pause.
+            if action is input_.Action.PLAY_PAUSE:
+                self._fire_autoplay(self._autoplay_target)
+                return True
+            return False
         if action is input_.Action.OK or action is input_.Action.PLAY_PAUSE:
             self._toggle_pause()
             return True

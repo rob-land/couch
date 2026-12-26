@@ -291,7 +291,7 @@ class PickersMixin:
         listbox.add_css_class("couch-track-picker")
         listbox.set_selection_mode(Gtk.SelectionMode.NONE)
 
-        if self._sleep_timer:
+        if self._sleep_timer or self._sleep_at_end:
             self._append_sleep_row(listbox, "Cancel sleep timer", 0)
         for label, minutes in [
             ("End of episode/movie", -1),
@@ -321,22 +321,28 @@ class PickersMixin:
         if self._sleep_timer:
             GLib.source_remove(self._sleep_timer)
             self._sleep_timer = 0
-            self._sleep_at_monotonic = None
+        self._sleep_at_monotonic = None
+        self._sleep_at_end = False
         if minutes == 0:
             self._toast_volume("Sleep timer cancelled")
             self._sleep_popover.popdown()
             return
         if minutes == -1:
-            # End of file: handled by _on_eof natively, just nudge user.
+            self._sleep_at_end = True  # honoured by _handle_eof
             self._toast_volume("Sleep at end of program")
             self._sleep_popover.popdown()
             return
-        self._sleep_at_monotonic = time.monotonic() + minutes * 60
-        self._sleep_timer = GLib.timeout_add_seconds(
-            minutes * 60, self._on_sleep_fired,
-        )
+        self._arm_sleep(time.monotonic() + minutes * 60)
         self._toast_volume(f"Sleep in {minutes} min")
         self._sleep_popover.popdown()
+
+    def _arm_sleep(self, deadline: float) -> None:
+        """Sleep at ``deadline`` (monotonic). Also used to carry a
+        running timer over to the next auto-played episode."""
+        self._sleep_at_monotonic = deadline
+        self._sleep_timer = GLib.timeout_add_seconds(
+            max(1, round(deadline - time.monotonic())), self._on_sleep_fired,
+        )
 
     def _on_sleep_fired(self) -> bool:
         self._sleep_timer = 0

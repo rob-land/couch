@@ -42,6 +42,7 @@ py_conf.set_quoted('TRAKT_CLIENT_SECRET', get_option('trakt_client_secret'))
 subdir('data')
 subdir('src/couch')
 subdir('po')
+subdir('tests')
 
 gnome.post_install(
   glib_compile_schemas:    true,

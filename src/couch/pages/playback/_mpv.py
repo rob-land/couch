@@ -24,6 +24,7 @@ class MPVMixin:
         if value is None or self._scrubbing:
             return
         self._position = float(value)
+        self._has_played = True
         GLib.idle_add(self._update_position)
         GLib.idle_add(self._update_skip_intro)
         # First playback time event reliably means mpv is rolling,
@@ -63,16 +64,38 @@ class MPVMixin:
             GLib.idle_add(
                 self._on_load_failed,
                 "No supported video or audio decoder.",
+                True,
             )
 
-    def _on_load_failed(self, detail: str) -> bool:
-        msg = (
-            f"Couldn't decode the stream.\n\n{detail}\n\n"
-            "The host's FFmpeg may be missing H.264 / EAC3 / similar "
-            "codecs. On Silverblue, swap ffmpeg-libs-free for full "
-            "ffmpeg-libs from RPM Fusion, or install mozilla-openh264 "
-            "for H.264 only."
-        )
+    def _on_end_file(self, event) -> None:
+        """mpv finished with the file; only failures matter here (a
+        natural end arrives through ``eof-reached``)."""
+        data = event.data
+        if data is None or data.reason != data.ERROR:
+            return
+        from mpv import ErrorCode  # already loaded: it called us
+        GLib.idle_add(self._on_load_failed,
+                      ErrorCode.human_readable(data.error), False)
+
+    def _on_load_failed(self, detail: str, missing_codec: bool) -> bool:
+        # A decoder failure is reported twice (log line, then
+        # end-file); keep the first, more specific message.
+        if self._closed or self._load_failed:
+            return False
+        self._load_failed = True
+        if missing_codec:
+            msg = (
+                f"Couldn't decode the stream.\n\n{detail}\n\n"
+                "The host's FFmpeg may be missing H.264 / EAC3 / similar "
+                "codecs. On Silverblue, swap ffmpeg-libs-free for full "
+                "ffmpeg-libs from RPM Fusion, or install mozilla-openh264 "
+                "for H.264 only."
+            )
+        else:
+            msg = (
+                "Couldn't play this stream. The source may be offline or "
+                f"the file unreadable.\n\n{detail}"
+            )
         self._show_message(msg)
         return False
 
@@ -97,6 +120,8 @@ class MPVMixin:
         return False
 
     def _update_position(self) -> bool:
+        if self._closed:
+            return False  # queued by mpv's thread before teardown
         self._time_now.set_text(_format_time(self._position))
         if self._duration and self._duration > 0:
             self._scrubber.set_value(self._position / self._duration)

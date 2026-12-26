@@ -73,12 +73,25 @@ class ControlsMixin:
 
     def _maybe_report_progress(self) -> bool:
         now = time.monotonic()
-        if now - self._last_report < 9.5:
-            return True
-        self._last_report = now
+        if now - self._last_report >= 9.5:
+            self._last_report = now
+            self._report_progress()
+        return True
+
+    def _report_progress(self, on_done=None) -> bool:
+        """Send the current position to the provider.
+
+        ``on_done`` (zero-arg) runs on the GTK loop once the provider
+        has answered or failed. Returns False when there is nothing to
+        send, in which case ``on_done`` is not called.
+        """
+        # Until mpv reports a position, ours is a meaningless 0 —
+        # sending it would erase the server's real resume point.
+        if not self._has_played:
+            return False
         cfg = self._sources.config(self._item.provider_id)
         if cfg is None:
-            return True
+            return False
         provider = self._sources.provider(self._item.provider_id)
         creds = self._profiles.credentials_for(self._profile.id, cfg.id)
         completed = bool(self._duration and self._position >= 0.95 * self._duration)
@@ -88,8 +101,25 @@ class ControlsMixin:
             await provider.report_progress(self._item, position, creds,
                                            completed=completed)
 
-        async_loop.run_async(_go())
+        def _done(_result) -> None:
+            if on_done is not None:
+                on_done()
+
+        async_loop.run_async(_go(), on_result=_done, on_error=_done)
         return True
+
+    def _store_progress_on_item(self) -> None:
+        """Keep the shared MediaItem current, so the page underneath
+        offers to resume from here and not from where we started."""
+        if not self._has_played:
+            return
+        if self._duration and self._position >= 0.95 * self._duration:
+            self._item.progress_seconds = None
+            self._item.progress_fraction = 1.0
+            return
+        self._item.progress_seconds = self._position
+        if self._duration:
+            self._item.progress_fraction = self._position / self._duration
 
     # ── Volume ──
     def _adjust_volume(self, delta: int) -> None:

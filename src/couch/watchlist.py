@@ -11,6 +11,11 @@ from dataclasses import asdict, fields
 from typing import Any
 
 from gi.repository import GObject
+from suite_providers.models import (
+    StereoConfidence,
+    StereoFormat,
+    StereoHint,
+)
 
 from . import db
 from .models import ContentRating, ContentType, MediaItem
@@ -28,6 +33,10 @@ def _serialize(item: MediaItem) -> dict[str, Any]:
         blob["content_type"] = item.content_type.value
     if item.rating is not None:
         blob["rating"] = item.rating.value
+    blob["stereo"] = {
+        "format": item.stereo.format.value,
+        "confidence": item.stereo.confidence.value,
+    }
     return blob
 
 
@@ -38,6 +47,12 @@ def _deserialize(blob: dict[str, Any]) -> MediaItem:
         data["content_type"] = ContentType(data["content_type"])
     if data.get("rating") is not None:
         data["rating"] = ContentRating(data["rating"])
+    stereo = data.pop("stereo", None)
+    if stereo:
+        data["stereo"] = StereoHint(
+            StereoFormat(stereo["format"]),
+            StereoConfidence(stereo["confidence"]),
+        )
     return MediaItem(**data)
 
 

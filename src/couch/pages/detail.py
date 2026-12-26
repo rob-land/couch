@@ -469,21 +469,14 @@ class DetailPage(Adw.NavigationPage):
         # Switch the active item so Play hits the right episode and
         # update the button label to reflect what we'll actually play.
         self._active_item = episode
-        s = episode.season_index
-        e = episode.episode_index
-        tag = ""
-        if s is not None and e is not None:
-            tag = f" S{s:02d}E{e:02d}"
-        if (episode.progress_seconds and episode.runtime_seconds
-                and episode.progress_fraction
-                and episode.progress_fraction < 0.95):
-            remaining = max(0, int(
-                episode.runtime_seconds - episode.progress_seconds,
-            ))
-            mins, _ = divmod(remaining, 60)
-            self._play_btn.set_label(f"Resume{tag} — {mins}m left")
-        else:
-            self._play_btn.set_label(f"Play{tag}")
+        self._play_btn.set_label(self._play_label())
+
+    def refresh_progress(self) -> None:
+        """Re-read resume state after something was played."""
+        self._play_btn.set_label(self._play_label())
+        self._refresh_watched_btn()
+        if self._item.content_type is ContentType.SHOW:
+            self._kick_next_up()
 
     def _kick_multi_source(self) -> None:
         if self._all_matches:  # already populated
@@ -656,8 +649,10 @@ class DetailPage(Adw.NavigationPage):
         ))
 
     def _play_label(self) -> str:
-        item = self._item
-        prefix = "Resume" if (item.progress_seconds and item.runtime_seconds) else "Play"
+        item = self._active_item
+        resumable = bool(item.progress_seconds and item.runtime_seconds
+                         and (item.progress_fraction or 0.0) < 0.95)
+        prefix = "Resume" if resumable else "Play"
         # Include season/episode tag for episodes ("Resume S02E04 …").
         tag = ""
         if item.content_type is ContentType.EPISODE:
@@ -666,7 +661,7 @@ class DetailPage(Adw.NavigationPage):
                 tag = f" S{s:02d}E{e:02d}"
             elif e is not None:
                 tag = f" Ep {e}"
-        if item.progress_seconds and item.runtime_seconds:
+        if resumable:
             remaining = max(0, int(item.runtime_seconds - item.progress_seconds))
             mins, _ = divmod(remaining, 60)
             return f"{prefix}{tag} — {mins}m left"
