@@ -70,6 +70,9 @@ class AutoplayMixin:
             except Exception:
                 log.exception("pause for autoplay overlay failed")
 
+        for popover in self._popovers:
+            popover.popdown()
+
         # Build the overlay lazily; small enough to construct each
         # time and keeps state cleaner than a hidden persistent widget.
         overlay = Adw.StatusPage(

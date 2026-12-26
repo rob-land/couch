@@ -60,6 +60,7 @@ python.install_sources(
 python.install_sources(
   files(
     'widgets/__init__.py',
+    'widgets/choice_popover.py',
     'widgets/image_loader.py',
     'widgets/profile_avatar.py',
     'widgets/quick_connect.py',

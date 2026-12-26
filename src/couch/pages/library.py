@@ -13,6 +13,7 @@ from .. import input as input_
 from ..aggregator import ContentAggregator
 from ..models import ContentType, MediaItem
 from ..profile import Profile
+from ..widgets.choice_popover import Choice, ChoicePopover
 from ..widgets.tile import (CouchSkeletonTile, CouchTile,
                             append_grid_tile, attach_grid_keynav,
                             grid_tile_for)
@@ -122,31 +123,13 @@ class LibraryPage(Adw.NavigationPage):
             sort_btn.add_css_class("flat")
             sort_btn.add_css_class("pill")
             sort_btn.set_tooltip_text("Sort")
-            sort_popover = Gtk.Popover()
-            sort_btn.set_popover(sort_popover)
-
-            sort_list = Gtk.ListBox()
-            sort_list.set_selection_mode(Gtk.SelectionMode.NONE)
-            sort_list.add_css_class("couch-track-picker")
-            # NB: distinct loop variables — reusing `label` here
-            # rebound the tab label from the outer loop, so every
-            # ViewSwitcher tab ended up titled "Newest first".
-            for sort_id, sort_label, _ in _SORT_KEYS:
-                row = Gtk.ListBoxRow()
-                row.add_css_class("couch-track-row")
-                row.set_child(Gtk.Label(label=sort_label, xalign=0.0,
-                                        margin_top=10, margin_bottom=10,
-                                        margin_start=14, margin_end=14))
-                click = Gtk.GestureClick()
-                click.connect(
-                    "released",
-                    lambda *_, c=ctype, k=sort_id, b=sort_btn,
-                    lbl=sort_label,
-                    p=sort_popover: self._set_sort(c, k, b, lbl, p),
-                )
-                row.add_controller(click)
-                sort_list.append(row)
-            sort_popover.set_child(sort_list)
+            ChoicePopover(sort_btn, lambda c=ctype, b=sort_btn: [
+                Choice(sort_label,
+                       lambda k=sort_id, lbl=sort_label:
+                           self._set_sort(c, k, b, lbl),
+                       self._sort_key[c] == sort_id)
+                for sort_id, sort_label, _ in _SORT_KEYS
+            ])
             filter_row.append(sort_btn)
             self._sort_key[ctype] = "default"
 
@@ -304,11 +287,9 @@ class LibraryPage(Adw.NavigationPage):
         self._render_grid(ctype)
 
     def _set_sort(self, ctype: ContentType, key: str,
-                  btn: Gtk.MenuButton, label: str,
-                  popover: Gtk.Popover) -> None:
+                  btn: Gtk.MenuButton, label: str) -> None:
         self._sort_key[ctype] = key
         btn.set_label(label)
-        popover.popdown()
         self._render_grid(ctype)
 
     def _render_grid(self, ctype: ContentType) -> None:

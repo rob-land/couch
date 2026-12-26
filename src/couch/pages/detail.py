@@ -19,6 +19,7 @@ from ..subscriptions import channel_from_item
 from ..source_manager import SourceManager
 from ..watchlist import WatchlistStore
 from ..widgets import image_loader
+from ..widgets.choice_popover import Choice, ChoicePopover
 from ..widgets.rail import CouchRail
 from ..widgets.tile import CouchTile
 
@@ -215,6 +216,9 @@ class DetailPage(Adw.NavigationPage):
         # constructed with; the multi-source picker (built lazily
         # below) can swap to a different source's MediaItem.
         self._active_item = item
+        # The chosen source's copy of ``item``. For a show, what plays
+        # (``_active_item``) is that copy's next episode.
+        self._source_item = item
         self._all_matches: list[MediaItem] = []
 
         play_label = self._play_label()
@@ -233,6 +237,7 @@ class DetailPage(Adw.NavigationPage):
         self._source_picker = Gtk.MenuButton()
         self._source_picker.add_css_class("pill")
         self._source_picker.set_visible(False)
+        ChoicePopover(self._source_picker, self._source_choices)
         actions.append(self._source_picker)
         # Hide its FlowBoxChild in lockstep: a visible-but-empty cell
         # swallowed the first Right press out of the play button.
@@ -450,25 +455,26 @@ class DetailPage(Adw.NavigationPage):
         )
 
     def _kick_next_up(self) -> None:
-        cfg = self._sources.config(self._item.provider_id)
+        show = self._source_item
+        cfg = self._sources.config(show.provider_id)
         if cfg is None:
             return
-        provider = self._sources.provider(self._item.provider_id)
+        provider = self._sources.provider(show.provider_id)
         creds = self._profiles.credentials_for(self._profile.id, cfg.id)
 
         async def _go():
-            return await provider.next_up_for(self._item, creds)
+            return await provider.next_up_for(show, creds)
 
         async_loop.run_async(
             _go(),
-            on_result=self._apply_next_up,
+            on_result=lambda episode: self._apply_next_up(show, episode),
             on_error=lambda *_: None,
         )
 
-    def _apply_next_up(self, episode) -> None:
-        if episode is None:
-            return
-        if not self._profile.allows_episode(episode, self._item):
+    def _apply_next_up(self, show: MediaItem, episode) -> None:
+        if episode is None or show is not self._source_item:
+            return      # none, or the source was switched meanwhile
+        if not self._profile.allows_episode(episode, show):
             return
         # Switch the active item so Play hits the right episode and
         # update the button label to reflect what we'll actually play.
@@ -503,48 +509,37 @@ class DetailPage(Adw.NavigationPage):
         if not matches or len(matches) < 2:
             return
         self._all_matches = list(matches)
-        # Pick a default: the source we were constructed with if it's
-        # in the list, otherwise the first match.
-        default = next(
-            (m for m in self._all_matches
-             if m.provider_id == self._item.provider_id),
-            self._all_matches[0],
-        )
-        self._active_item = default
+        # Stay on the copy the page was opened with, and with it any
+        # next episode already found; only a title that came without a
+        # source (TMDB, Trakt) needs one picked.
+        if not any(m.provider_id == self._item.provider_id for m in matches):
+            self._switch_active_source(matches[0])
         self._refresh_source_picker_label()
-
-        listbox = Gtk.ListBox()
-        listbox.add_css_class("couch-track-picker")
-        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
-        for match in self._all_matches:
-            row = Gtk.ListBoxRow()
-            row.add_css_class("couch-track-row")
-            label = match.extras.get("source_display_name") or match.provider_id
-            row.set_child(Gtk.Label(label=label, xalign=0.0,
-                                    margin_top=10, margin_bottom=10,
-                                    margin_start=14, margin_end=14))
-            click = Gtk.GestureClick()
-            click.connect(
-                "released",
-                lambda *_, m=match: self._switch_active_source(m),
-            )
-            row.add_controller(click)
-            listbox.append(row)
-        popover = Gtk.Popover()
-        popover.set_child(listbox)
-        self._source_picker.set_popover(popover)
         self._source_picker.set_visible(True)
 
-    def _switch_active_source(self, match) -> None:
-        self._active_item = match
+    def _source_choices(self) -> list[Choice]:
+        return [
+            Choice(self._source_name(m),
+                   lambda m=m: self._switch_active_source(m),
+                   m.provider_id == self._source_item.provider_id)
+            for m in self._all_matches
+        ]
+
+    def _switch_active_source(self, match: MediaItem) -> None:
+        self._source_item = self._active_item = match
+        self._play_btn.set_label(self._play_label())
         self._refresh_source_picker_label()
-        if self._source_picker.get_popover():
-            self._source_picker.get_popover().popdown()
+        if match.content_type is ContentType.SHOW:
+            self._kick_next_up()
+
+    @staticmethod
+    def _source_name(item: MediaItem) -> str:
+        return (item.extras.get("source_display_name")
+                or item.provider_id or "?")
 
     def _refresh_source_picker_label(self) -> None:
-        name = (self._active_item.extras.get("source_display_name")
-                or self._active_item.provider_id or "?")
-        self._source_picker.set_label(f"Play from: {name}")
+        self._source_picker.set_label(
+            f"Play from: {self._source_name(self._source_item)}")
 
     def _apply_enrichment(self, extras: dict) -> None:
         if not extras:
@@ -736,7 +731,7 @@ class DetailPage(Adw.NavigationPage):
         # land on a button — Gtk consumes Enter before bubbling so
         # this branch only runs when no actionable widget was focused.
         if action is input_.Action.PLAY_PAUSE or action is input_.Action.OK:
-            self.emit("play-requested", self._item)
+            self.emit("play-requested", self._active_item)
             return True
         return False
 

@@ -508,6 +508,14 @@ flowboxchild:focus-visible {
 .couch-track-picker row:focus-visible {
   background-color: alpha(@accent_color, 0.2);
 }
+.couch-track-picker row:focus {
+  outline: 3px solid @accent_color;
+  outline-offset: -3px;
+}
+.couch popover scale:focus > trough > slider {
+  outline: 3px solid @accent_color;
+  outline-offset: 3px;
+}
 
 .couch-osd-title {
   font-size: 22pt;

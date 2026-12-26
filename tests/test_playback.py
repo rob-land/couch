@@ -221,3 +221,11 @@ def test_real_mpv_load_failure_is_shown(real_mpv_page):
     assert page._load_failed
     assert page._video_holder.get_first_child().get_title() \
         == "Playback unavailable"
+
+
+def test_real_mpv_stream_info(real_mpv_page):
+    page = real_mpv_page
+    page._mpv.play("av://lavfi:sine=duration=5")
+    spin(10, until=lambda: page._has_played)
+    page._show_stream_info()
+    assert "Audio: " in page._volume_label.get_label()

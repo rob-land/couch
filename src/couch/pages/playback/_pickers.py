@@ -1,9 +1,9 @@
 """PickersMixin — subtitle / audio-track / speed / sleep-timer
-popovers plus the stream-info toast.
+choices plus the stream-info toast.
 
-Mixed into PlaybackPage. The popover widgets themselves live on the
-OSD (created in `_build_osd`); this mixin populates them lazily the
-first time the user opens each one.
+Mixed into PlaybackPage. The popovers themselves live on the OSD
+(created in `_build_osd`) and ask this mixin for their rows each time
+they open.
 """
 
 import logging
@@ -12,6 +12,7 @@ import time
 from gi.repository import GLib, Gtk
 
 from ... import db
+from ...widgets.choice_popover import Choice
 
 log = logging.getLogger(__name__)
 
@@ -24,19 +25,21 @@ class PickersMixin:
             return
         # Pull a few interesting bits from mpv. Each access can fail
         # if mpv hasn't populated the property yet — degrade silently.
+        # (Attributes, not mpv["…"]: indexing reads options, and these
+        # aren't options.)
         def _safe(getter):
             try:
                 return getter()
             except Exception:
                 return None
 
-        params = _safe(lambda: self._mpv["video-out-params"]) or {}
+        params = _safe(lambda: self._mpv.video_out_params) or {}
         w = params.get("w") if isinstance(params, dict) else None
         h = params.get("h") if isinstance(params, dict) else None
-        v_codec = _safe(lambda: self._mpv["video-codec"])
-        a_codec = _safe(lambda: self._mpv["audio-codec"])
-        bitrate = _safe(lambda: self._mpv["video-bitrate"])
-        file_size = _safe(lambda: self._mpv["file-size"])
+        v_codec = _safe(lambda: self._mpv.video_codec)
+        a_codec = _safe(lambda: self._mpv.audio_codec)
+        bitrate = _safe(lambda: self._mpv.video_bitrate)
+        file_size = _safe(lambda: self._mpv.file_size)
 
         lines = []
         if w and h:
@@ -55,17 +58,8 @@ class PickersMixin:
         self._toast_volume("\n".join(lines))
 
     # ── Subtitle popover ──
-    def _populate_subs_popover(self) -> None:
+    def _build_sub_sliders(self) -> tuple[Gtk.Widget, list[Gtk.Widget]]:
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-
-        # Reuse the regular track picker for the track list.
-        listbox = Gtk.ListBox()
-        listbox.add_css_class("couch-track-picker")
-        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
-        self._fill_track_list(listbox, "sub")
-        outer.append(listbox)
-
-        # Plus a subtitle-size slider at the bottom.
         sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL,
                             margin_top=4, margin_bottom=4)
         outer.append(sep)
@@ -116,8 +110,7 @@ class PickersMixin:
         delay.set_value(current_d)
         delay.connect("value-changed", self._on_sub_delay_changed)
         outer.append(delay)
-
-        self._subs_popover.set_child(outer)
+        return outer, [scale, delay]
 
     def _on_sub_delay_changed(self, scale: Gtk.Scale) -> None:
         if self._mpv is None:
@@ -142,99 +135,36 @@ class PickersMixin:
         db.set_setting("playback.sub_scale", str(value))
 
     # ── Track picker (audio + sub) ──
-    def _fill_track_list(self, listbox: Gtk.ListBox, kind: str) -> None:
-        if self._mpv is None:
-            row = Gtk.ListBoxRow()
-            row.set_child(Gtk.Label(label="No tracks", margin_top=12,
-                                    margin_bottom=12, margin_start=18,
-                                    margin_end=18))
-            row.set_activatable(False)
-            listbox.append(row)
-            return
-        try:
-            tracks = list(self._mpv.track_list or [])
-        except Exception:
-            log.exception("read track-list failed")
-            tracks = []
-        if kind == "sub":
-            self._append_track_row(listbox, "Off", -1, kind, selected=False)
-        for t in tracks:
-            if t.get("type") != kind:
-                continue
-            label_parts: list[str] = []
-            if t.get("title"):
-                label_parts.append(str(t["title"]))
-            if t.get("lang"):
-                label_parts.append(f"({t['lang']})")
-            if not label_parts:
-                label_parts.append(f"Track {t.get('id', '?')}")
-            self._append_track_row(
-                listbox, " ".join(label_parts), int(t.get("id", 0)),
-                kind, selected=bool(t.get("selected")),
-            )
-
-    def _populate_track_picker(self, kind: str) -> None:
+    def _track_choices(self, kind: str) -> list[Choice]:
         """``kind`` is 'audio' or 'sub'."""
-        popover = self._audio_popover if kind == "audio" else self._subs_popover
-        listbox = Gtk.ListBox()
-        listbox.add_css_class("couch-track-picker")
-        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        tracks = []
+        if self._mpv is not None:
+            try:
+                tracks = [t for t in self._mpv.track_list or []
+                          if t.get("type") == kind]
+            except Exception:
+                log.exception("read track-list failed")
+        if not tracks:
+            return [Choice("No tracks", None)]
 
-        if self._mpv is None:
-            row = Gtk.ListBoxRow()
-            row.set_child(Gtk.Label(label="No tracks", margin_top=12,
-                                    margin_bottom=12, margin_start=18,
-                                    margin_end=18))
-            row.set_activatable(False)
-            listbox.append(row)
-            popover.set_child(listbox)
-            return
+        def _choice(label: str, track_id: int, selected: bool) -> Choice:
+            return Choice(label, lambda: self._select_track(kind, track_id),
+                          selected)
 
-        try:
-            tracks = list(self._mpv.track_list or [])
-        except Exception:
-            log.exception("read track-list failed")
-            tracks = []
-
-        # "Off" row for subtitles.
+        choices = []
         if kind == "sub":
-            self._append_track_row(listbox, "Off", -1, kind, selected=False)
-
+            choices.append(_choice(
+                "Off", -1, not any(t.get("selected") for t in tracks)))
         for t in tracks:
-            if t.get("type") != kind:
-                continue
-            label_parts: list[str] = []
+            parts = []
             if t.get("title"):
-                label_parts.append(str(t["title"]))
+                parts.append(str(t["title"]))
             if t.get("lang"):
-                label_parts.append(f"({t['lang']})")
-            if not label_parts:
-                label_parts.append(f"Track {t.get('id', '?')}")
-            self._append_track_row(
-                listbox, " ".join(label_parts), int(t.get("id", 0)),
-                kind, selected=bool(t.get("selected")),
-            )
-
-        popover.set_child(listbox)
-
-    def _append_track_row(self, listbox: Gtk.ListBox, label: str,
-                          track_id: int, kind: str, *,
-                          selected: bool) -> None:
-        row = Gtk.ListBoxRow()
-        row.add_css_class("couch-track-row")
-        prefix = "● " if selected else "   "
-        lbl = Gtk.Label(label=f"{prefix}{label}", xalign=0.0,
-                        margin_top=10, margin_bottom=10,
-                        margin_start=14, margin_end=14)
-        row.set_child(lbl)
-
-        def _activate():
-            self._select_track(kind, track_id)
-
-        click = Gtk.GestureClick()
-        click.connect("released", lambda *_: _activate())
-        row.add_controller(click)
-        listbox.append(row)
+                parts.append(f"({t['lang']})")
+            label = " ".join(parts) or f"Track {t.get('id', '?')}"
+            choices.append(_choice(label, int(t.get("id", 0)),
+                                   bool(t.get("selected"))))
+        return choices
 
     def _select_track(self, kind: str, track_id: int) -> None:
         if self._mpv is None:
@@ -247,31 +177,18 @@ class PickersMixin:
                 self._mpv[prop] = str(track_id)
         except Exception:
             log.exception("set track failed")
-        # Close popover.
-        popover = self._audio_popover if kind == "audio" else self._subs_popover
-        popover.popdown()
 
     # ── Speed picker ──
-    def _populate_speed_picker(self) -> None:
-        listbox = Gtk.ListBox()
-        listbox.add_css_class("couch-track-picker")
-        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+    def _speed_choices(self) -> list[Choice]:
         try:
             current = float((self._mpv and self._mpv["speed"]) or 1.0)
         except Exception:
             current = 1.0
-        for s in self._SPEED_PRESETS:
-            row = Gtk.ListBoxRow()
-            row.add_css_class("couch-track-row")
-            label = f"● {s:g}×" if abs(s - current) < 0.01 else f"   {s:g}×"
-            row.set_child(Gtk.Label(label=label, xalign=0.0,
-                                    margin_top=10, margin_bottom=10,
-                                    margin_start=14, margin_end=14))
-            click = Gtk.GestureClick()
-            click.connect("released", lambda *_, v=s: self._set_speed(v))
-            row.add_controller(click)
-            listbox.append(row)
-        self._speed_popover.set_child(listbox)
+        return [
+            Choice(f"{s:g}×", lambda s=s: self._set_speed(s),
+                   abs(s - current) < 0.01)
+            for s in self._SPEED_PRESETS
+        ]
 
     def _set_speed(self, value: float) -> None:
         if self._mpv is None:
@@ -283,39 +200,16 @@ class PickersMixin:
             return
         db.set_setting("playback.speed", str(value))
         self._speed_btn.set_label(f"{value:g}×")
-        self._speed_popover.popdown()
 
     # ── Sleep picker ──
-    def _populate_sleep_picker(self) -> None:
-        listbox = Gtk.ListBox()
-        listbox.add_css_class("couch-track-picker")
-        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
-
+    def _sleep_choices(self) -> list[Choice]:
+        options = [("End of episode/movie", -1), ("15 minutes", 15),
+                   ("30 minutes", 30), ("60 minutes", 60),
+                   ("90 minutes", 90)]
         if self._sleep_timer or self._sleep_at_end:
-            self._append_sleep_row(listbox, "Cancel sleep timer", 0)
-        for label, minutes in [
-            ("End of episode/movie", -1),
-            ("15 minutes", 15),
-            ("30 minutes", 30),
-            ("60 minutes", 60),
-            ("90 minutes", 90),
-        ]:
-            self._append_sleep_row(listbox, label, minutes)
-
-        self._sleep_popover.set_child(listbox)
-
-    def _append_sleep_row(self, listbox: Gtk.ListBox, label: str,
-                          minutes: int) -> None:
-        row = Gtk.ListBoxRow()
-        row.add_css_class("couch-track-row")
-        lbl = Gtk.Label(label=label, xalign=0.0,
-                        margin_top=10, margin_bottom=10,
-                        margin_start=14, margin_end=14)
-        row.set_child(lbl)
-        click = Gtk.GestureClick()
-        click.connect("released", lambda *_: self._set_sleep(minutes))
-        row.add_controller(click)
-        listbox.append(row)
+            options.insert(0, ("Cancel sleep timer", 0))
+        return [Choice(label, lambda m=minutes: self._set_sleep(m))
+                for label, minutes in options]
 
     def _set_sleep(self, minutes: int) -> None:
         if self._sleep_timer:
@@ -325,16 +219,13 @@ class PickersMixin:
         self._sleep_at_end = False
         if minutes == 0:
             self._toast_volume("Sleep timer cancelled")
-            self._sleep_popover.popdown()
             return
         if minutes == -1:
             self._sleep_at_end = True  # honoured by _handle_eof
             self._toast_volume("Sleep at end of program")
-            self._sleep_popover.popdown()
             return
         self._arm_sleep(time.monotonic() + minutes * 60)
         self._toast_volume(f"Sleep in {minutes} min")
-        self._sleep_popover.popdown()
 
     def _arm_sleep(self, deadline: float) -> None:
         """Sleep at ``deadline`` (monotonic). Also used to carry a

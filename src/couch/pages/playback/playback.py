@@ -87,6 +87,10 @@ class PlaybackPage(
         # Body: video on the bottom, OSD overlaid on top.
         overlay = Gtk.Overlay()
         toolbar.set_content(overlay)
+        # Holds keyboard focus while no control has it, so that key
+        # presses keep reaching this page.
+        overlay.set_focusable(True)
+        self._focus_rest = overlay
 
         self._video_holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self._video_holder.set_hexpand(True)
@@ -157,6 +161,7 @@ class PlaybackPage(
 
         # Kick off stream resolution + mpv embed once we're realized.
         self.connect("showing", lambda *_: self._start())
+        self.connect("shown", lambda *_: self._on_shown())
 
         if sleep_deadline is not None:
             self._arm_sleep(sleep_deadline)
@@ -165,6 +170,10 @@ class PlaybackPage(
     def sleep_deadline(self) -> float | None:
         """When the sleep timer fires (monotonic), or None."""
         return self._sleep_at_monotonic
+
+    def _on_shown(self) -> None:
+        if self._autoplay_overlay is None:
+            self._leave_controls()
 
     # ── mpv lifecycle ──
     def _start(self) -> None:
@@ -417,6 +426,10 @@ class PlaybackPage(
 
     # ── Input dispatch ──
     def _on_action(self, action: input_.Action) -> bool:
+        if self._autoplay_overlay is None and self._in_controls():
+            handled = self._on_controls_action(action)
+            if handled is not None:
+                return handled
         if action is input_.Action.BACK or action is input_.Action.HOME:
             self._exit()
             return True
@@ -427,6 +440,10 @@ class PlaybackPage(
                 self._fire_autoplay(self._autoplay_target)
                 return True
             return False
+        if (action is input_.Action.OK
+                and self._skip_intro_btn.get_visible()):
+            self._do_skip_intro()
+            return True
         if action is input_.Action.OK or action is input_.Action.PLAY_PAUSE:
             self._toggle_pause()
             return True
@@ -436,11 +453,8 @@ class PlaybackPage(
         if action is input_.Action.RIGHT or action is input_.Action.SEEK_FORWARD:
             self._seek_relative(30)
             return True
-        if action is input_.Action.UP:
-            self._show_osd()
-            return True
-        if action is input_.Action.DOWN:
-            self._show_osd()
+        if action is input_.Action.UP or action is input_.Action.DOWN:
+            self._enter_controls()
             return True
         if action is input_.Action.VOLUME_UP:
             self._adjust_volume(5)
@@ -455,3 +469,30 @@ class PlaybackPage(
             self._show_stream_info()
             return True
         return False
+
+    def _on_controls_action(self, action: input_.Action) -> bool | None:
+        """Keys while a control button or its popover has focus. None
+        means they do what they do while watching."""
+        popover = self._open_popover()
+        if popover is not None:
+            if action is input_.Action.BACK:
+                popover.popdown()
+                return True
+            if action in (input_.Action.LEFT, input_.Action.RIGHT,
+                          input_.Action.UP, input_.Action.DOWN,
+                          input_.Action.OK):
+                return True     # nothing further that way in the list
+            return None
+        self._show_osd()        # keep it up while it's being used
+        if action is input_.Action.LEFT:
+            self._controls.child_focus(Gtk.DirectionType.LEFT)
+            return True
+        if action is input_.Action.RIGHT:
+            self._controls.child_focus(Gtk.DirectionType.RIGHT)
+            return True
+        if action is input_.Action.UP or action is input_.Action.BACK:
+            self._leave_controls()
+            return True
+        if action is input_.Action.DOWN:
+            return True
+        return None
