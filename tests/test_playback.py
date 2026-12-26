@@ -47,16 +47,17 @@ def provider():
 def make_page(provider):
     from couch import db
     from couch.pages.playback import PlaybackPage
+    from couch.profile import Profile
     db.init()
     pages = []
 
-    def make(playing=True, **kwargs):
+    def make(playing=True, profile=None, **kwargs):
         sources = types.SimpleNamespace(
             config=lambda _i: types.SimpleNamespace(id="src"),
             provider=lambda _i: provider)
         profiles = types.SimpleNamespace(credentials_for=lambda *_: {})
         page = PlaybackPage(episode(1), sources, profiles,
-                            types.SimpleNamespace(id="p"), **kwargs)
+                            profile or Profile("p", "P"), **kwargs)
         page.events = []
         for name in ("exit-playback", "play-next", "progress-saved"):
             page.connect(name, lambda *_a, n=name: page.events.append(n))

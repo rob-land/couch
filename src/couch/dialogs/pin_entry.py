@@ -2,31 +2,58 @@
 
 D-pad navigable, OK to enter digits. Three wrong attempts => 60 second
 cooldown surfaced via ``ProfileManager.cooldown_remaining``.
+
+The dialog takes the profiles whose PIN will do: one to enter that
+profile, or every protected adult when any grown-up can approve.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from ..profile import Profile, ProfileManager
+from ..profile import Profile, ProfileManager, is_valid_pin
+
+
+def show_recovery_code(parent: Gtk.Widget, profile: Profile, code: str,
+                       on_done: Callable[[], None]) -> None:
+    """Show a new recovery code, once, then call ``on_done``."""
+    dlg = Adw.AlertDialog(heading=f"Recovery code for {profile.name}")
+    dlg.set_body(
+        "Save this code in your password manager. It's the only "
+        "way to reset the PIN if it's forgotten.\n\n"
+        f"<b><big>{code}</big></b>\n\n"
+        "It won't be shown again."
+    )
+    dlg.set_body_use_markup(True)
+    dlg.add_response("ok", "I've saved it")
+    dlg.set_default_response("ok")
+    dlg.set_close_response("ok")
+    dlg.connect("response", lambda *_: on_done())
+    dlg.present(parent)
 
 
 class PinEntryDialog(Adw.Dialog):
     __gtype_name__ = "CouchPinEntryDialog"
 
     __gsignals__ = {
-        "verified":  (GObject.SignalFlags.RUN_FIRST, None, ()),
+        # Carries the Profile whose PIN was entered.
+        "verified":  (GObject.SignalFlags.RUN_FIRST, None, (object,)),
         "cancelled": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
-    def __init__(self, profiles: ProfileManager, profile: Profile) -> None:
+    def __init__(self, profiles: ProfileManager,
+                 unlockers: list[Profile]) -> None:
         super().__init__()
         self._profiles = profiles
-        self._profile = profile
+        self._unlockers = unlockers
+        whose = (f"{unlockers[0].name}'s" if len(unlockers) == 1
+                 else "a grown-up's")
         self._pin: list[str] = []
         self._cooldown_source: int = 0
 
-        self.set_title(f"PIN for {profile.name}")
+        self.set_title("PIN")
         self.set_content_width(420)
         self.set_content_height(640)
 
@@ -37,7 +64,7 @@ class PinEntryDialog(Adw.Dialog):
         outer.set_halign(Gtk.Align.CENTER)
         self.set_child(outer)
 
-        title = Gtk.Label(label=f"Enter {profile.name}'s PIN")
+        title = Gtk.Label(label=f"Enter {whose} PIN")
         title.add_css_class("title-2")
         outer.append(title)
 
@@ -93,7 +120,7 @@ class PinEntryDialog(Adw.Dialog):
     # ------------------------------------------------------------------
 
     def _press_digit(self, digit: str) -> None:
-        if self._profiles.cooldown_remaining(self._profile.id) > 0:
+        if self._cooldown() > 0:
             return
         if len(self._pin) >= 4:
             return
@@ -103,7 +130,7 @@ class PinEntryDialog(Adw.Dialog):
             self._submit()
 
     def _backspace(self) -> None:
-        if self._profiles.cooldown_remaining(self._profile.id) > 0:
+        if self._cooldown() > 0:
             return
         if self._pin:
             self._pin.pop()
@@ -117,17 +144,26 @@ class PinEntryDialog(Adw.Dialog):
         self._pin.clear()
         self._refresh_dots()
 
-        if self._profiles.try_pin(self._profile.id, pin):
-            self.emit("verified")
-            self.close()
+        unlocker = self._profiles.try_any_pin(self._unlockers, pin)
+        if unlocker is not None:
+            self._verified(unlocker)
             return
 
-        cooldown = self._profiles.cooldown_remaining(self._profile.id)
+        cooldown = self._cooldown()
         if cooldown > 0:
             self._update_for_cooldown()
         else:
             self._error.set_text("Wrong PIN. Try again.")
         self._shake()
+
+    def _verified(self, unlocker: Profile) -> None:
+        # Close first: the handler may open another dialog.
+        self.close()
+        self.emit("verified", unlocker)
+
+    def _cooldown(self) -> float:
+        return max(self._profiles.cooldown_remaining(p.id)
+                   for p in self._unlockers)
 
     def _cancel(self) -> None:
         self.emit("cancelled")
@@ -147,7 +183,7 @@ class PinEntryDialog(Adw.Dialog):
                                   False)[1])
 
     def _update_for_cooldown(self) -> None:
-        seconds = int(self._profiles.cooldown_remaining(self._profile.id))
+        seconds = int(self._cooldown())
         if seconds <= 0:
             self._error.set_text("")
             if self._cooldown_source:
@@ -184,18 +220,19 @@ class PinEntryDialog(Adw.Dialog):
             if response != "verify":
                 return
             code = code_entry.get_text().strip().upper()
-            if self._profiles.try_recovery_code(self._profile.id, code):
-                self._open_set_new_pin()
-            else:
-                self._error.set_text("Recovery code didn't match.")
+            for profile in self._unlockers:
+                if self._profiles.try_recovery_code(profile.id, code):
+                    self._open_set_new_pin(profile)
+                    return
+            self._error.set_text("Recovery code didn't match.")
 
         verify.connect("response", _on_verify)
         verify.present(self.get_root())
 
-    def _open_set_new_pin(self) -> None:
+    def _open_set_new_pin(self, profile: Profile) -> None:
         dlg = Adw.AlertDialog(
             heading="Set a new PIN",
-            body="Choose a new 4-digit PIN for this profile.",
+            body=f"Choose a new 4-digit PIN for {profile.name}.",
         )
         pin_entry = Adw.PasswordEntryRow(title="New PIN")
         dlg.set_extra_child(pin_entry)
@@ -211,18 +248,20 @@ class PinEntryDialog(Adw.Dialog):
             if response != "save":
                 return
             new_pin = pin_entry.get_text().strip()
-            if len(new_pin) != 4 or not new_pin.isdigit():
+            if not is_valid_pin(new_pin):
                 self._error.set_text("PIN must be 4 digits.")
                 return
-            self._profiles.set_pin(self._profile.id, new_pin)
-            self.emit("verified")
-            self.close()
+            # The old recovery code stops working here, so the new one
+            # has to be shown.
+            code = self._profiles.set_pin(profile.id, new_pin)
+            show_recovery_code(self.get_root(), profile, code,
+                               lambda: self._verified(profile))
 
         dlg.connect("response", _on_save)
         dlg.present(self.get_root())
 
     def _tick_cooldown(self) -> bool:
-        seconds = int(self._profiles.cooldown_remaining(self._profile.id))
+        seconds = int(self._cooldown())
         if seconds <= 0:
             self._error.set_text("")
             self._cooldown_source = 0

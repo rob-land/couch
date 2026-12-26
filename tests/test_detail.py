@@ -5,7 +5,7 @@ import types
 import pytest
 
 from couch.models import ContentType, MediaItem
-from couch.profile import ProfileManager
+from couch.profile import Profile, ProfileManager
 from couch.watchlist import WatchlistStore
 
 pytestmark = pytest.mark.usefixtures("gtk", "sync_async")
@@ -22,7 +22,7 @@ def open_page():
         sources = types.SimpleNamespace(
             config=lambda _i: config, provider=lambda _i: provider)
         return DetailPage(item, sources, ProfileManager(), WatchlistStore(),
-                          types.SimpleNamespace(id="p"))
+                          Profile("p", "P"))
     return make
 
 

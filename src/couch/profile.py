@@ -8,10 +8,11 @@ components can rebuild themselves.
 
 from __future__ import annotations
 
+import re
 import secrets
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any
 
 # argon2 is provided by the argon2-cffi pip package. We import lazily so
@@ -22,9 +23,19 @@ from argon2.exceptions import VerifyMismatchError
 from gi.repository import GObject
 
 from . import db
-from .models import ContentRating
+from .models import ContentRating, MediaItem, rating_at_or_below
 
 _hasher = PasswordHasher()
+
+
+def is_valid_pin(pin: str) -> bool:
+    """Four digits — all the on-screen keypad can enter."""
+    return re.fullmatch(r"[0-9]{4}", pin) is not None
+
+
+def _require_valid_pin(pin: str | None) -> None:
+    if pin is None or not is_valid_pin(pin):
+        raise ValueError("PIN must be exactly 4 digits")
 
 
 def hash_pin(pin: str) -> str:
@@ -52,6 +63,39 @@ class Profile:
     blocked_titles: set[str] = field(default_factory=set)
     allowed_titles: set[str] = field(default_factory=set)
     allowed_sources: set[str] | None = None  # None == all sources allowed
+
+    @property
+    def is_capped(self) -> bool:
+        """True when a rating cap limits what this profile sees."""
+        return self.is_kid and self.max_content_rating is not None
+
+    def allows(self, item: MediaItem) -> bool:
+        """Whether kid mode lets this profile see and play ``item``.
+
+        Fails closed: under a cap, an item with no rating is hidden.
+        """
+        if not self.is_kid:
+            return True
+        if item.canonical_id:
+            if item.canonical_id in self.allowed_titles:
+                return True
+            if item.canonical_id in self.blocked_titles:
+                return False
+        if self.max_content_rating is None:
+            return True
+        return rating_at_or_below(item.rating, self.max_content_rating)
+
+    def allows_episode(self, episode: MediaItem, parent: MediaItem) -> bool:
+        """``allows`` for an episode reached through ``parent`` (its
+        show, or the episode before it).
+
+        Servers often rate the show and leave episodes blank; those
+        take the parent's rating, which is stored on the episode so
+        later checks agree.
+        """
+        if episode.rating is None:
+            episode.rating = parent.rating
+        return self.allows(episode)
 
 
 class ProfileManager(GObject.GObject):
@@ -82,7 +126,17 @@ class ProfileManager(GObject.GObject):
         rows = db.conn().execute(
             "SELECT * FROM profiles ORDER BY sort_order, created_at"
         ).fetchall()
-        self._profiles = {row["id"]: self._row_to_profile(row) for row in rows}
+        fresh = {row["id"]: self._row_to_profile(row) for row in rows}
+        # Update known profiles in place. Pages hold on to the Profile
+        # they were opened with, and must see a changed rating cap.
+        for pid, new in fresh.items():
+            known = self._profiles.get(pid)
+            if known is None:
+                continue
+            for f in fields(Profile):
+                setattr(known, f.name, getattr(new, f.name))
+            fresh[pid] = known
+        self._profiles = fresh
         self.emit("profiles-changed")
 
     def _row_to_profile(self, row: Any) -> Profile:
@@ -150,8 +204,11 @@ class ProfileManager(GObject.GObject):
         """Create a profile. Returns (profile, recovery_code_or_None).
 
         Recovery code is plaintext when a PIN was set; show it once
-        and let the user save it.
+        and let the user save it. Raises ValueError when protection is
+        asked for without a valid PIN.
         """
+        if is_protected:
+            _require_valid_pin(pin)
         pid = uuid.uuid4().hex[:12]
         pin_hash = hash_pin(pin) if (is_protected and pin) else None
         recovery_plain = None
@@ -209,9 +266,11 @@ class ProfileManager(GObject.GObject):
         code, store its hash, and return the plaintext code so the
         caller can show it to the user once.
 
-        Returns None when clearing the PIN.
+        Returns None when clearing the PIN. Raises ValueError unless
+        the PIN is four digits.
         """
-        if pin:
+        if pin is not None:
+            _require_valid_pin(pin)
             recovery = self.generate_recovery_code()
             self.update_profile(
                 profile_id,
@@ -272,36 +331,81 @@ class ProfileManager(GObject.GObject):
         return self.COOLDOWN_SECONDS - elapsed
 
     def try_pin(self, profile_id: str, pin: str) -> bool:
-        cooldown = self.cooldown_remaining(profile_id)
-        if cooldown > 0:
-            return False
         prof = self._profiles.get(profile_id)
-        if prof is None or prof.pin_hash is None:
-            return False
-        if verify_pin(pin, prof.pin_hash):
-            self._failed_attempts.pop(profile_id, None)
-            return True
-        attempts = self._failed_attempts.setdefault(profile_id, [])
-        attempts.append(time.monotonic())
-        if len(attempts) > self.COOLDOWN_AFTER_FAILS:
-            self._failed_attempts[profile_id] = attempts[-self.COOLDOWN_AFTER_FAILS:]
-        return False
+        return prof is not None and self.try_any_pin([prof], pin) is not None
 
-    def needs_pin_to_enter(self, profile_id: str) -> bool:
-        """True iff entering ``profile_id`` from no-active or kid profile
-        requires a PIN."""
+    def try_any_pin(self, candidates: list[Profile],
+                    pin: str) -> Profile | None:
+        """The candidate ``pin`` belongs to, or None.
+
+        A wrong PIN counts against every candidate, so offering several
+        doesn't buy extra guesses.
+        """
+        candidates = [p for p in candidates if p.pin_hash]
+        if any(self.cooldown_remaining(p.id) > 0 for p in candidates):
+            return None
+        for prof in candidates:
+            if verify_pin(pin, prof.pin_hash):
+                for p in candidates:
+                    self._failed_attempts.pop(p.id, None)
+                return prof
+        now = time.monotonic()
+        for p in candidates:
+            attempts = self._failed_attempts.setdefault(p.id, [])
+            attempts.append(now)
+            del attempts[:-self.COOLDOWN_AFTER_FAILS]
+        return None
+
+    # Each method below answers "whose PIN unlocks this?" with a list of
+    # profiles. An empty list means no PIN is needed.
+
+    def adults_with_pin(self) -> list[Profile]:
+        return [p for p in self._profiles.values()
+                if not p.is_kid and p.pin_hash]
+
+    def unlockers_to_enter(self, profile_id: str) -> list[Profile]:
         prof = self._profiles.get(profile_id)
         if prof is None:
-            return False
-        if not prof.is_protected or prof.pin_hash is None:
-            return False
-        if self._active is None:
-            return True
-        # Adult -> Adult: allowed without PIN by default.
-        if not self._active.is_kid and not prof.is_kid:
-            return False
-        # Kid -> Adult: PIN required.
-        return True
+            return []
+        if prof.pin_hash:
+            # Adult -> Adult: allowed without PIN by default.
+            if (self._active is not None
+                    and not self._active.is_kid and not prof.is_kid):
+                return []
+            return [prof]
+        if prof.is_kid or not self._last_used_by_kid():
+            return []
+        # Leaving a kid profile for an adult one without its own PIN:
+        # any grown-up can approve.
+        return self.adults_with_pin()
+
+    def unlockers_to_manage(self) -> list[Profile]:
+        """For settings and adding profiles. Open to adult profiles; a
+        kid profile, or nobody (the picker), needs a grown-up."""
+        if self._active is not None and not self._active.is_kid:
+            return []
+        return self.adults_with_pin()
+
+    def unlockers_to_edit(self, profile_id: str) -> list[Profile]:
+        """For changing a profile from settings: a PIN-protected one
+        asks for its own PIN, unless you're already inside it."""
+        prof = self._profiles.get(profile_id)
+        if prof is None or not prof.pin_hash or prof is self._active:
+            return []
+        # A kid's PIN is the grown-ups' to change, where there is one.
+        if prof.is_kid:
+            return []
+        return [prof]
+
+    def needs_pin_to_enter(self, profile_id: str) -> bool:
+        return bool(self.unlockers_to_enter(profile_id))
+
+    def _last_used_by_kid(self) -> bool:
+        # The picker clears the active profile, so fall back to the
+        # stored one; it also survives a restart.
+        prof = self._active or self._profiles.get(
+            db.get_setting("last_active_profile") or "")
+        return prof is not None and prof.is_kid
 
     # ------------------------------------------------------------------
     # credentials

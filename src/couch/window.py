@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
@@ -62,6 +63,7 @@ class CouchWindow(Adw.ApplicationWindow):
 
         # Track the active home page so we can poke it after a sign-in.
         self._home_page: HomePage | None = None
+        self._pin_dialog: PinEntryDialog | None = None
 
         # Window-level keyboard shortcuts.
         action = Gio.SimpleAction.new("show-help-overlay", None)
@@ -71,7 +73,7 @@ class CouchWindow(Adw.ApplicationWindow):
         settings_action = Gio.SimpleAction.new("open-settings", None)
         settings_action.connect(
             "activate",
-            lambda *_: self._open_settings(profile=self.profiles.active),
+            lambda *_: self._request_settings(self.profiles.active),
         )
         self.add_action(settings_action)
 
@@ -121,19 +123,35 @@ class CouchWindow(Adw.ApplicationWindow):
         page = ProfilePickerPage(self.profiles)
         page.connect("profile-chosen", self._on_profile_chosen)
         page.connect("manage-requested",
-                     lambda *_: self._open_settings(profile=None))
+                     lambda *_: self._request_settings(None))
         page.connect("create-requested",
-                     lambda *_: self._open_create_profile())
+                     lambda *_: self._with_pin(
+                         self.profiles.unlockers_to_manage(),
+                         lambda _by: self._open_create_profile()))
         self.nav.replace([page])
 
     def _on_profile_chosen(self, _picker, profile: Profile) -> None:
-        if self.profiles.needs_pin_to_enter(profile.id):
-            dialog = PinEntryDialog(self.profiles, profile)
-            dialog.connect("verified",
-                           lambda *_: self._enter_profile(profile))
-            dialog.present(self)
+        self._with_pin(self.profiles.unlockers_to_enter(profile.id),
+                       lambda _by: self._enter_profile(profile))
+
+    def _with_pin(self, unlockers: list[Profile],
+                  then: Callable[[Profile | None], None]) -> None:
+        """Run ``then`` once one of ``unlockers`` has entered their PIN,
+        passing it who did; straight away with None if there are none."""
+        if not unlockers:
+            then(None)
             return
-        self._enter_profile(profile)
+        if self._pin_dialog is not None:
+            return      # e.g. the settings shortcut pressed twice
+        dialog = PinEntryDialog(self.profiles, unlockers)
+        self._pin_dialog = dialog
+
+        def _on_closed(*_args) -> None:
+            self._pin_dialog = None
+
+        dialog.connect("closed", _on_closed)
+        dialog.connect("verified", lambda _d, by: then(by))
+        dialog.present(self)
 
     def _enter_profile(self, profile: Profile) -> None:
         self.profiles.set_active(profile.id)
@@ -156,7 +174,7 @@ class CouchWindow(Adw.ApplicationWindow):
         home.connect("switch-profile-requested",
                      lambda *_: self._switch_profile())
         home.connect("settings-requested",
-                     lambda *_: self._open_settings(profile=profile))
+                     lambda *_: self._request_settings(profile))
         home.connect("sign-in-requested",
                      lambda _h, sid: self._open_sign_in(sid))
         self._home_page = home
@@ -174,7 +192,7 @@ class CouchWindow(Adw.ApplicationWindow):
 
     def _on_item_activated(self, _src, item: MediaItem) -> None:
         active = self.profiles.active
-        if active is None:
+        if active is None or self._blocked(active, item):
             return
         # Tiles from Trending / Suggested / TMDB search have empty
         # provider_id but a canonical_id; if a local source actually
@@ -221,10 +239,24 @@ class CouchWindow(Adw.ApplicationWindow):
             self._home_page.restore_scroll(scroll)
             self._home_scroll = None
 
+    def _blocked(self, profile: Profile, item: MediaItem) -> bool:
+        """Last check before an item opens or plays. The lists are
+        already filtered, but a page may be older than the cap."""
+        if profile.allows(item):
+            return False
+        dialog = Adw.AlertDialog(
+            heading="Not available on this profile",
+            body=f"“{item.title}” isn't within {profile.name}'s "
+                 "content rating.",
+        )
+        dialog.add_response("ok", "OK")
+        dialog.present(self)
+        return True
+
     def _open_playback(self, item: MediaItem,
                        sleep_deadline: float | None = None) -> None:
         active = self.profiles.active
-        if active is None:
+        if active is None or self._blocked(active, item):
             return
         page = PlaybackPage(item, self.sources, self.profiles, active,
                             sleep_deadline=sleep_deadline)
@@ -288,7 +320,13 @@ class CouchWindow(Adw.ApplicationWindow):
     # settings + dialogs
     # ------------------------------------------------------------------
 
-    def _open_settings(self, *, profile: Profile | None) -> None:
+    def _request_settings(self, profile: Profile | None) -> None:
+        self._with_pin(
+            self.profiles.unlockers_to_manage(),
+            lambda by: self._open_settings(profile=profile, unlocked_by=by))
+
+    def _open_settings(self, *, profile: Profile | None,
+                       unlocked_by: Profile | None = None) -> None:
         page = SettingsPage(self.sources, self.profiles,
                             active_profile=profile)
         page.connect("add-source-requested",
@@ -296,7 +334,8 @@ class CouchWindow(Adw.ApplicationWindow):
         page.connect("create-profile-requested",
                      lambda *_: self._open_create_profile())
         page.connect("edit-profile-requested",
-                     lambda _p, prof: self._open_edit_profile(prof))
+                     lambda _p, prof: self._request_edit_profile(
+                         prof, unlocked_by))
         page.connect("sign-in-requested",
                      lambda _p, sid: self._open_sign_in(sid))
         self.nav.push(page)
@@ -357,9 +396,28 @@ class CouchWindow(Adw.ApplicationWindow):
         dialog.connect("profile-saved", lambda *_: None)
         dialog.present(self)
 
+    def _request_edit_profile(self, profile: Profile,
+                              unlocked_by: Profile | None) -> None:
+        # Don't ask twice for the PIN that just opened settings.
+        unlockers = ([] if profile is unlocked_by
+                     else self.profiles.unlockers_to_edit(profile.id))
+        self._with_pin(unlockers,
+                       lambda _by: self._open_edit_profile(profile))
+
     def _open_edit_profile(self, profile: Profile) -> None:
         dialog = EditProfileDialog(self.profiles, profile)
+        dialog.connect("profile-saved", self._on_profile_edited)
+        dialog.connect("profile-removed", self._on_profile_removed)
         dialog.present(self)
+
+    def _on_profile_edited(self, _dialog, profile: Profile) -> None:
+        if self._home_page is not None and profile is self.profiles.active:
+            self._home_page.set_title(profile.name)
+            self._home_page.reload_rails()
+
+    def _on_profile_removed(self, _dialog, _profile_id: str) -> None:
+        if self._home_page is not None and self.profiles.active is None:
+            self._push_profile_picker()
 
     # ------------------------------------------------------------------
     # help overlay (keyboard shortcuts)

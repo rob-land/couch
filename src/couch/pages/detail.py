@@ -304,7 +304,8 @@ class DetailPage(Adw.NavigationPage):
                 return []
             provider = self._sources.provider(self._item.provider_id)
             creds = self._profiles.credentials_for(self._profile.id, cfg.id)
-            return await provider.get_similar(self._item, creds, limit=12)
+            items = await provider.get_similar(self._item, creds, limit=12)
+            return [i for i in items if self._profile.allows(i)]
 
         similar_section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
                                   spacing=4)
@@ -339,7 +340,8 @@ class DetailPage(Adw.NavigationPage):
                     return []
                 items = await fetch(channel.url, limit=24)
                 # Drop the video we're already looking at.
-                return [i for i in items if i.key != self._item.key]
+                return [i for i in items if i.key != self._item.key
+                        and self._profile.allows(i)]
 
             creator_section = Gtk.Box(
                 orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -466,6 +468,8 @@ class DetailPage(Adw.NavigationPage):
     def _apply_next_up(self, episode) -> None:
         if episode is None:
             return
+        if not self._profile.allows_episode(episode, self._item):
+            return
         # Switch the active item so Play hits the right episode and
         # update the button label to reflect what we'll actually play.
         self._active_item = episode
@@ -555,7 +559,8 @@ class DetailPage(Adw.NavigationPage):
             self._meta_label.set_label(" · ".join(self._meta_parts))
             self._meta_label.set_visible(True)
         url = extras.get("trailer_url")
-        if url:
+        # Trailers open YouTube in the browser, out of kid mode's reach.
+        if url and not self._profile.is_capped:
             self._trailer_url = url
             self._trailer_btn.set_sensitive(True)
             self._trailer_btn.set_tooltip_text("Open trailer in browser")
@@ -698,6 +703,8 @@ class DetailPage(Adw.NavigationPage):
 
     def _on_episodes(self, episodes) -> None:
         for ep in episodes:
+            if not self._profile.allows_episode(ep, self._item):
+                continue
             tile = CouchTile(ep, orientation="backdrop")
             tile.connect("activated-item",
                          lambda _t, it: self.emit("item-activated", it))

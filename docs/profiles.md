@@ -42,11 +42,22 @@ when there's more than one profile.
 
 When the PIN dialog appears:
 
-- **Kid → Adult transition** — always.
+- **Kid → Adult transition** — always, as long as some adult
+  profile has a PIN. If the adult profile has none of its own, any
+  grown-up's PIN will do.
 - **Adult → Adult transition** — only if the target profile is
   PIN-protected.
 - **Adult → Kid** — never (no protection on entering a kid
   profile).
+
+- **Settings, Manage Profiles, Add Profile** — from a kid profile or
+  the picker, any grown-up's PIN.
+- **Editing a PIN-protected adult profile** — that profile's own PIN,
+  unless you're already in it.
+
+An adult profile *without* a PIN is open to whoever picks up the
+remote after the last adult. Give every adult profile a PIN if that
+matters to you.
 
 The PIN protects profile *switches*, not individual content
 selections. Inside an adult profile, no PIN prompts when you pick

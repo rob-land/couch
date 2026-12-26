@@ -55,7 +55,8 @@ class AutoplayMixin:
     def _on_next_episode_ready(self, next_item) -> None:
         if self._closed:
             return  # user backed out while we were looking it up
-        if next_item is None:
+        if next_item is None or not self._profile.allows_episode(
+                next_item, self._item):
             self._exit()
             return
         self._show_autoplay_overlay(next_item)

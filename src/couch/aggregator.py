@@ -80,22 +80,15 @@ class ContentAggregator:
 
     def _apply_kid_filter(self, profile: Profile,
                           items: list[MediaItem]) -> list[MediaItem]:
-        if not profile.is_kid:
-            return items
-        cap = profile.max_content_rating
-        if cap is None:
-            return items
-        from .models import rating_at_or_below
-        out: list[MediaItem] = []
-        for it in items:
-            if it.canonical_id and it.canonical_id in profile.allowed_titles:
-                out.append(it)
-                continue
-            if it.canonical_id and it.canonical_id in profile.blocked_titles:
-                continue
-            if rating_at_or_below(it.rating, cap):
-                out.append(it)
-        return out
+        return [it for it in items if profile.allows(it)]
+
+    def _local_sources(self, profile: Profile):
+        """Enabled (config, provider) pairs this profile may use."""
+        allowed = profile.allowed_sources
+        return [
+            (cfg, prov) for cfg, prov in self.sources.providers_for()
+            if cfg.enabled and (allowed is None or cfg.id in allowed)
+        ]
 
     # ------------------------------------------------------------------
     # query primitives
@@ -197,6 +190,9 @@ class ContentAggregator:
         sem = asyncio.Semaphore(self.SUBSCRIPTION_FANOUT)
 
         async def _one(channel):
+            if (profile.allowed_sources is not None
+                    and channel.source_id not in profile.allowed_sources):
+                return []
             hit = cache.get(channel.key)
             if hit and not force and now - hit[0] < self.SUBSCRIPTION_TTL_S:
                 return hit[1]
@@ -322,7 +318,7 @@ class ContentAggregator:
                 extras={"tmdb_search": True, "tmdb_kind": mt},
             ))
         await self._probe_availability(profile, out)
-        return out
+        return self._apply_kid_filter(profile, out)
 
     async def recently_added(self, profile: Profile,
                              limit: int = 24) -> list[MediaItem]:
@@ -379,7 +375,7 @@ class ContentAggregator:
                 return_exceptions=True,
             )
         await self._probe_availability(profile, out)
-        return out
+        return self._apply_kid_filter(profile, out)
 
     async def trakt_watchlist(self, profile: Profile,
                               limit: int = 24) -> list[MediaItem]:
@@ -419,7 +415,7 @@ class ContentAggregator:
                 return_exceptions=True,
             )
         await self._probe_availability(profile, out)
-        return out
+        return self._apply_kid_filter(profile, out)
 
     async def trakt_recommendations(self, profile: Profile,
                                     limit: int = 24) -> list[MediaItem]:
@@ -463,7 +459,7 @@ class ContentAggregator:
                 return_exceptions=True,
             )
         await self._probe_availability(profile, out)
-        return out
+        return self._apply_kid_filter(profile, out)
 
     async def _attach_tmdb_image(self, item: MediaItem) -> None:
         from . import metadata
@@ -481,15 +477,16 @@ class ContentAggregator:
         """Mark each item with extras["available_in"] = list of source
         display names that have a match by canonical_id.
 
+        TMDB and Trakt lists carry no certification, so an unrated item
+        also takes the rating of the first match that has one. That is
+        what lets a kid profile see the ones it's allowed to.
+
         Concurrency is throttled with a semaphore so a discovery rail
         with 24 items doesn't fire 24+ parallel requests at the source
         and read-timeout the whole rail.
         """
         import asyncio
-        eligible = [
-            (cfg, prov) for cfg, prov in self.sources.providers_for()
-            if cfg.enabled
-        ]
+        eligible = self._local_sources(profile)
         if not eligible:
             return
 
@@ -517,6 +514,8 @@ class ContentAggregator:
                         hit = None
                 if hit is not None:
                     found.append(cfg.display_name)
+                    if item.rating is None:
+                        item.rating = hit.rating
             if found:
                 item.extras["available_in"] = found
 
@@ -597,7 +596,8 @@ class ContentAggregator:
                 hits = await prov.search(item.title, creds)
             except Exception:
                 return []
-            return [h for h in hits if h.match_key == wanted]
+            return [h for h in hits
+                    if h.match_key == wanted and profile.allows(h)]
 
         results = await asyncio.gather(
             *[_search(sid, prov, creds) for sid, prov, creds in eligible],
@@ -621,10 +621,7 @@ class ContentAggregator:
         title is present on more than one configured source.
         """
         import asyncio
-        eligible = [
-            (cfg, prov) for cfg, prov in self.sources.providers_for()
-            if cfg.enabled
-        ]
+        eligible = self._local_sources(profile)
         if not eligible or not canonical_id:
             return []
 
@@ -641,7 +638,8 @@ class ContentAggregator:
             *[_check(cfg, prov) for cfg, prov in eligible],
             return_exceptions=False,
         )
-        return [r for r in results if r is not None]
+        return [r for r in results
+                if r is not None and profile.allows(r)]
 
     async def trending(self, profile: Profile,
                        limit: int = 24) -> list[MediaItem]:
@@ -683,4 +681,4 @@ class ContentAggregator:
                 extras={"trending": True, "tmdb_kind": kind},
             ))
         await self._probe_availability(profile, out)
-        return out
+        return self._apply_kid_filter(profile, out)

@@ -6,7 +6,8 @@ from gi.repository import Adw, GObject, Gtk
 
 from .. import async_loop, trakt
 from ..models import ContentRating
-from ..profile import Profile, ProfileManager
+from ..profile import Profile, ProfileManager, is_valid_pin
+from .pin_entry import show_recovery_code
 
 _RATING_CHOICES = [
     ("None — show everything", None),
@@ -18,6 +19,9 @@ _RATING_CHOICES = [
     ("PG-13", ContentRating.PG_13),
     ("TV-14", ContentRating.TV_14),
 ]
+# Offered when "Kid profile" is switched on: a kid profile that quietly
+# showed everything would be a trap.
+_DEFAULT_KID_RATING = ContentRating.PG
 
 
 class EditProfileDialog(Adw.Dialog):
@@ -55,6 +59,10 @@ class EditProfileDialog(Adw.Dialog):
 
         self._kid_switch = Adw.SwitchRow(title="Kid profile")
         self._kid_switch.set_active(bool(profile and profile.is_kid))
+        if not profiles.adults_with_pin():
+            self._kid_switch.set_subtitle(
+                "Set a PIN on a grown-up profile too, or kids can "
+                "switch out of theirs")
         group.add(self._kid_switch)
 
         self._rating_combo = Adw.ComboRow(title="Maximum content rating")
@@ -71,6 +79,10 @@ class EditProfileDialog(Adw.Dialog):
                     break
         self._rating_combo.set_selected(cur_index)
         group.add(self._rating_combo)
+        self._kid_switch.bind_property(
+            "active", self._rating_combo, "sensitive",
+            GObject.BindingFlags.SYNC_CREATE)
+        self._kid_switch.connect("notify::active", self._on_kid_toggled)
 
         self._protect_switch = Adw.SwitchRow(title="Require PIN to enter")
         self._protect_switch.set_active(bool(profile and profile.is_protected))
@@ -78,6 +90,9 @@ class EditProfileDialog(Adw.Dialog):
 
         self._pin_row = Adw.PasswordEntryRow(title="PIN (4 digits)")
         group.add(self._pin_row)
+        self._protect_switch.bind_property(
+            "active", self._pin_row, "sensitive",
+            GObject.BindingFlags.SYNC_CREATE)
 
         # Trakt connect row — visible only when client creds are
         # configured AND we're editing an existing profile (need an
@@ -117,6 +132,25 @@ class EditProfileDialog(Adw.Dialog):
         cancel.connect("clicked", lambda *_: self.close())
         actions.append(cancel)
 
+    def _on_kid_toggled(self, *_args) -> None:
+        if (self._kid_switch.get_active()
+                and self._rating_combo.get_selected() == 0):
+            self._rating_combo.set_selected(next(
+                i for i, (_, r) in enumerate(_RATING_CHOICES)
+                if r is _DEFAULT_KID_RATING))
+
+    def _pin_ok(self, protect: bool, pin: str | None) -> bool:
+        """Whether the PIN fields can be saved; marks the row if not."""
+        has_pin = self._profile is not None and self._profile.pin_hash
+        if not protect or (pin is None and has_pin):
+            return True     # no PIN, or keeping the current one
+        if pin is not None and is_valid_pin(pin):
+            return True
+        self._pin_row.set_title("PIN must be exactly 4 digits")
+        self._pin_row.add_css_class("error")
+        self._pin_row.grab_focus()
+        return False
+
     def _save(self) -> None:
         name = self._name.get_text().strip()
         if not name:
@@ -126,6 +160,8 @@ class EditProfileDialog(Adw.Dialog):
         rating_index = self._rating_combo.get_selected()
         rating = _RATING_CHOICES[rating_index][1]
         pin = self._pin_row.get_text().strip() or None
+        if not self._pin_ok(protect, pin):
+            return
 
         recovery: str | None = None
         if self._profile is None:
@@ -147,27 +183,9 @@ class EditProfileDialog(Adw.Dialog):
             prof = self._profiles.get(self._profile.id)
         self.emit("profile-saved", prof)
         if recovery:
-            self._show_recovery_code(prof, recovery)
+            show_recovery_code(self.get_root(), prof, recovery, self.close)
         else:
             self.close()
-
-    def _show_recovery_code(self, profile: Profile, code: str) -> None:
-        dlg = Adw.AlertDialog(heading=f"Recovery code for {profile.name}")
-        dlg.set_body(
-            "Save this code in your password manager. It's the only "
-            "way to reset the PIN if it's forgotten.\n\n"
-            f"<b><big>{code}</big></b>\n\n"
-            "It won't be shown again."
-        )
-        try:
-            dlg.set_body_use_markup(True)
-        except Exception:
-            pass
-        dlg.add_response("ok", "I've saved it")
-        dlg.set_default_response("ok")
-        dlg.set_close_response("ok")
-        dlg.connect("response", lambda *_: self.close())
-        dlg.present(self.get_root())
 
     def _trakt_subtitle(self, profile: Profile) -> str:
         return ("Connected" if trakt.stored_token(profile.id)

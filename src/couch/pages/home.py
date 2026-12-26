@@ -498,7 +498,9 @@ class HomePage(Adw.NavigationPage):
             self._subs_rail = None
 
         async def _load_watchlist():
-            return self._watchlist.list(self._profile.id)
+            # Saved before a cap was set or lowered; check again.
+            return [it for it in self._watchlist.list(self._profile.id)
+                    if self._profile.allows(it)]
 
         if self._rail_enabled("watchlist"):
             self._watchlist_rail = CouchRail(
